@@ -46,6 +46,9 @@ public class LicenseService {
     private final QrcodeService qrcodeService;
     private final SiteConfig siteConfig;
     private final SystemConfigMapper systemConfigMapper;
+    private final TierConfigMapper tierConfigMapper;
+    private final UpgradeLogMapper upgradeLogMapper;
+    private final KeyFeatureMapper keyFeatureMapper;
 
     @Value("${skill.master-key:}")
     private String skillMasterKeyHex;
@@ -70,9 +73,10 @@ public class LicenseService {
     public static final int CLAWD_KEY_VALID_DAYS = 365;   // clawd 授权码：365天（1年）
     private static final int MAX_TEST_KEYS_PER_DEVICE = 1; // 同一设备最多使用的 test 码数量
     
-    // 功能特性列表（test 和 clawd 都是基础版，功能相同）
+    // 功能特性列表（老客户端返回，需与 tier_config 表 basic 版保持一致）
     private static final List<String> BASIC_FEATURES = Arrays.asList(
-        "basic_chat", "basic_skills", "history_7days"
+        "basic_chat", "basic_skills", "history_7days",
+        "agent-team", "orchestrator", "memory-core"
     );
 
     /**
@@ -112,6 +116,19 @@ public class LicenseService {
             return response;
         }
         
+        // 2.1 拦截升级码/扩展码（verify 接口不处理升级码，所有版本客户端都给友好提示）
+        String keyType = key.getKeyType() != null ? key.getKeyType() : "license";
+        if ("upgrade".equals(keyType) || "addon".equals(keyType)) {
+            String tipMsg = isMultiTierClient(appVersion)
+                ? "此为升级码/扩展码，请通过升级功能使用"
+                : "此激活码需要客户端 1.7.0 及以上版本，请先更新客户端后使用";
+            LicenseVerifyResponse response = LicenseVerifyResponse.invalid(
+                LicenseVerifyResponse.ERROR_KEY_NOT_FOUND, tipMsg
+            );
+            addSignature(response);
+            return response;
+        }
+
         // 3. 检查状态
         if ("revoked".equals(key.getStatus())) {
             LicenseVerifyResponse response;
@@ -202,18 +219,18 @@ public class LicenseService {
         LicenseVerifyResponse response = LicenseVerifyResponse.valid();
         
         // 7.1 设置授权信息
-        LicenseInfo licenseInfo = buildLicenseInfo(key);
-        
+        LicenseInfo licenseInfo = buildLicenseInfo(key, appVersion);
+
         // 7.1.1 附加技术支持群二维码（所有已激活用户）
         enrichSupportFields(licenseInfo, deviceId);
-        
+
         response.setLicense(licenseInfo);
-        
+
         // 7.2 设置设备信息
         response.setDevice(buildDeviceInfo(key, deviceId, bindResult));
-        
+
         // 7.3 获取通知
-        String tier = determineTier(keyValue);
+        String tier = determineTierFromKey(key);
         List<NotificationItem> notifications = getNotificationsForUser(
             keyValue, deviceId, tier, appVersion, request.getShownNotificationIds()
         );
@@ -806,22 +823,28 @@ public class LicenseService {
      * 构建授权信息
      */
     private LicenseInfo buildLicenseInfo(VerificationKey key) {
+        return buildLicenseInfo(key, null);
+    }
+
+    /**
+     * 构建授权信息（支持多版本体系）
+     * @param appVersion 客户端版本号，用于判断是否返回新字段
+     */
+    private LicenseInfo buildLicenseInfo(VerificationKey key, String appVersion) {
         LicenseInfo info = new LicenseInfo();
-        
-        String tier = determineTier(key.getKeyValue());
+
+        String tier = determineTierFromKey(key);
         info.setTier(tier);
         info.setTierName(getTierName(tier));
         info.setExpiresAt(key.getExpiresAt());
-        
+
         // 计算剩余天数
         if (key.getExpiresAt() != null) {
             long days = ChronoUnit.DAYS.between(LocalDateTime.now(), key.getExpiresAt());
             info.setDaysRemaining((int) Math.max(0, days));
         }
-        
-        // key 类型（test 和 clawd 都是基础版，功能相同，只是有效期不同）
-        // test-xxx: 7天有效期
-        // clawd-xxx: 365天（1年）有效期
+
+        // key 类型标识
         String keyValue = key.getKeyValue();
         if (keyValue.startsWith("test-")) {
             info.setKeyType("test");
@@ -830,15 +853,402 @@ public class LicenseService {
         } else {
             info.setKeyType("standard");
         }
-        // 都是基础版，功能相同
-        info.setFeatures(BASIC_FEATURES);
-        
+
+        // 功能列表：新版客户端从 tier_config 表读取，老版客户端返回固定列表
+        if (isMultiTierClient(appVersion)) {
+            info.setFeatures(getTierFeatures(tier));
+            info.setAddons(getActiveAddons(key.getId()));
+            // basic 用户提示可升级
+            if ("basic".equals(tier)) {
+                info.setUpgradeAvailable(buildUpgradeHint());
+            }
+        } else {
+            info.setFeatures(BASIC_FEATURES);
+        }
+
         return info;
+    }
+
+    /**
+     * 从 tier_config 表获取指定版本的功能列表
+     */
+    private List<String> getTierFeatures(String tier) {
+        LambdaQueryWrapper<TierConfig> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(TierConfig::getTier, tier)
+               .eq(TierConfig::getIsActive, true);
+        List<TierConfig> configs = tierConfigMapper.selectList(wrapper);
+        if (configs == null || configs.isEmpty()) {
+            return BASIC_FEATURES; // 降级：返回基础功能
+        }
+        return configs.stream()
+                .map(TierConfig::getFeatureCode)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 获取激活码的已激活扩展包列表
+     */
+    private List<LicenseVerifyResponse.AddonInfo> getActiveAddons(Long keyId) {
+        // 查找绑定到此主激活码的扩展包
+        LambdaQueryWrapper<VerificationKey> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(VerificationKey::getParentKeyId, keyId)
+               .eq(VerificationKey::getKeyType, "addon")
+               .eq(VerificationKey::getStatus, "active");
+        List<VerificationKey> addonKeys = keyMapper.selectList(wrapper);
+
+        if (addonKeys == null || addonKeys.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        List<LicenseVerifyResponse.AddonInfo> addons = new ArrayList<>();
+        for (VerificationKey addon : addonKeys) {
+            // 跳过并标记已过期的扩展包
+            if (addon.getExpiresAt() != null && addon.getExpiresAt().isBefore(now)) {
+                addon.setStatus("expired");
+                keyMapper.updateById(addon);
+                continue;
+            }
+            LicenseVerifyResponse.AddonInfo addonInfo = new LicenseVerifyResponse.AddonInfo();
+            addonInfo.setType(addon.getAddonType());
+            addonInfo.setName(getAddonName(addon.getAddonType()));
+            addonInfo.setExpiresAt(addon.getExpiresAt());
+            // 获取扩展包的功能列表
+            LambdaQueryWrapper<KeyFeature> featureWrapper = new LambdaQueryWrapper<>();
+            featureWrapper.eq(KeyFeature::getKeyId, keyId)
+                          .eq(KeyFeature::getSourceKeyId, addon.getId())
+                          .eq(KeyFeature::getSource, "addon");
+            List<KeyFeature> features = keyFeatureMapper.selectList(featureWrapper);
+            addonInfo.setFeatures(features.stream()
+                    .map(KeyFeature::getFeatureCode)
+                    .collect(Collectors.toList()));
+            addons.add(addonInfo);
+        }
+        return addons;
+    }
+
+    /**
+     * 构建升级提示信息
+     */
+    private LicenseVerifyResponse.UpgradeAvailableInfo buildUpgradeHint() {
+        LicenseVerifyResponse.UpgradeAvailableInfo hint = new LicenseVerifyResponse.UpgradeAvailableInfo();
+        hint.setTargetTier("pro");
+        hint.setTargetTierName("高级版");
+        hint.setUpgradePrice(200);
+        hint.setDescription("补差价升级高级版，解锁高级Skills、无限历史记录、优先响应等功能");
+        return hint;
+    }
+
+    /**
+     * 获取扩展包名称
+     */
+    private String getAddonName(String addonType) {
+        if (addonType == null) return "扩展包";
+        switch (addonType) {
+            case "skills_premium": return "Skills精品包";
+            case "skills_s1": return "Skills1";
+            case "skills_s2": return "Skills2 行业版";
+            default: return "扩展包";
+        }
     }
     
     /**
+     * 获取扩展包对应的功能代码列表
+     */
+    private List<String> getAddonFeatureCodes(String addonType) {
+        if (addonType == null) return Collections.emptyList();
+        switch (addonType) {
+            case "skills_premium": return Arrays.asList("skills_premium_pack");
+            case "skills_s1": return Arrays.asList("skills_s1_pack");
+            case "skills_s2": return Arrays.asList("skills_s2_pack");
+            default: return Collections.emptyList();
+        }
+    }
+
+    // ========== 升级接口 ==========
+
+    /**
+     * 处理激活码升级（升级码激活 / 扩展包激活）
+     */
+    @Transactional
+    public com.tecbinai.dto.LicenseUpgradeResponse upgradeLicense(com.tecbinai.dto.LicenseUpgradeRequest request) {
+        String currentKeyValue = request.getCurrentKey().trim();
+        String upgradeKeyValue = request.getUpgradeKey().trim();
+        String appVersion = request.getAppVersion();
+
+        // 0. 签名验证（upgrade 接口强制要求签名，不存在老客户端兼容问题）
+        if (!StringUtils.hasText(request.getSign())) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_CURRENT_KEY_INVALID,
+                "请求签名不能为空"
+            );
+        }
+        {
+            LicenseVerifyRequest signReq = new LicenseVerifyRequest();
+            signReq.setKey(currentKeyValue);
+            signReq.setDeviceId(request.getDeviceId());
+            signReq.setTimestamp(request.getTimestamp());
+            signReq.setNonce(request.getNonce());
+            signReq.setSign(request.getSign());
+            LicenseVerifyResponse signError = verifyRequestSign(signReq);
+            if (signError != null) {
+                return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                    com.tecbinai.dto.LicenseUpgradeResponse.ERROR_CURRENT_KEY_INVALID,
+                    "签名验证失败"
+                );
+            }
+        }
+
+        // 1. 查询主激活码
+        LambdaQueryWrapper<VerificationKey> currentWrapper = new LambdaQueryWrapper<>();
+        currentWrapper.eq(VerificationKey::getKeyValue, currentKeyValue);
+        VerificationKey currentKey = keyMapper.selectOne(currentWrapper);
+
+        if (currentKey == null || !"active".equals(currentKey.getStatus())) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_CURRENT_KEY_INVALID,
+                "主激活码无效或已过期，请先确保您有有效的激活码"
+            );
+        }
+
+        // 检查主激活码是否过期
+        if (currentKey.getExpiresAt() != null && currentKey.getExpiresAt().isBefore(LocalDateTime.now())) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_CURRENT_KEY_INVALID,
+                "主激活码已过期，请先确保您有有效的激活码"
+            );
+        }
+
+        // 2. 查询升级码/扩展码
+        LambdaQueryWrapper<VerificationKey> upgradeWrapper = new LambdaQueryWrapper<>();
+        upgradeWrapper.eq(VerificationKey::getKeyValue, upgradeKeyValue);
+        VerificationKey upgradeKey = keyMapper.selectOne(upgradeWrapper);
+
+        if (upgradeKey == null) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "激活码无效，请检查输入"
+            );
+        }
+
+        // 检查升级码是否已使用
+        if ("exhausted".equals(upgradeKey.getStatus())) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "该激活码已被使用"
+            );
+        }
+        if (!"active".equals(upgradeKey.getStatus())) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "激活码无效，请检查输入"
+            );
+        }
+
+        // 检查升级码是否过期
+        if (upgradeKey.getExpiresAt() != null && upgradeKey.getExpiresAt().isBefore(LocalDateTime.now())) {
+            upgradeKey.setStatus("expired");
+            keyMapper.updateById(upgradeKey);
+            com.tecbinai.dto.LicenseUpgradeResponse resp = com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_EXPIRED,
+                "该激活码已过期"
+            );
+            resp.setExpiredAt(upgradeKey.getExpiresAt().toString());
+            return resp;
+        }
+
+        String upgradeKeyType = upgradeKey.getKeyType() != null ? upgradeKey.getKeyType() : "license";
+
+        // 3. 根据类型分别处理
+        if ("upgrade".equals(upgradeKeyType)) {
+            return handleTierUpgrade(currentKey, upgradeKey, appVersion);
+        } else if ("addon".equals(upgradeKeyType)) {
+            return handleAddonActivation(currentKey, upgradeKey, appVersion);
+        } else {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "该激活码不是升级码或扩展码"
+            );
+        }
+    }
+
+    /**
+     * 处理版本升级（basic → pro）
+     */
+    private com.tecbinai.dto.LicenseUpgradeResponse handleTierUpgrade(
+            VerificationKey currentKey, VerificationKey upgradeKey, String appVersion) {
+
+        String currentTier = determineTierFromKey(currentKey);
+        String fromTier = upgradeKey.getUpgradeFromTier();
+        String toTier = upgradeKey.getUpgradeToTier();
+
+        // 检查当前版本是否匹配升级码的 fromTier
+        if (fromTier != null && !fromTier.equals(currentTier)) {
+            if (toTier != null && toTier.equals(currentTier)) {
+                return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                    com.tecbinai.dto.LicenseUpgradeResponse.ERROR_TIER_MISMATCH,
+                    "您已是" + getTierName(currentTier) + "，无需升级"
+                );
+            }
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_TIER_MISMATCH,
+                "当前版本不匹配，此升级码适用于" + getTierName(fromTier) + "用户"
+            );
+        }
+
+        // CAS 原子消费升级码（防双花）
+        int affected = keyMapper.casConsumeKey(upgradeKey.getId(), currentKey.getId());
+        if (affected == 0) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "该激活码已被使用"
+            );
+        }
+
+        // 执行升级：修改主激活码的 tier
+        String oldTier = currentTier;
+        currentKey.setTier(toTier);
+        keyMapper.updateById(currentKey);
+
+        // 记录升级日志
+        UpgradeLog logEntry = new UpgradeLog();
+        logEntry.setTargetKeyId(currentKey.getId());
+        logEntry.setUpgradeKeyId(upgradeKey.getId());
+        logEntry.setFromTier(oldTier);
+        logEntry.setToTier(toTier);
+        logEntry.setOperatorType("user");
+        upgradeLogMapper.insert(logEntry);
+
+        log.info("版本升级成功: keyId={}, {} -> {}, upgradeKey={}",
+            currentKey.getId(), oldTier, toTier, upgradeKey.getKeyValue());
+
+        // 构建响应
+        com.tecbinai.dto.LicenseUpgradeResponse response = com.tecbinai.dto.LicenseUpgradeResponse.success(
+            "tier_upgrade", oldTier, toTier,
+            "升级成功！已从" + getTierName(oldTier) + "升级为" + getTierName(toTier)
+        );
+
+        // 构建完整的 LicenseInfo
+        LicenseInfo licenseInfo = buildLicenseInfo(currentKey, appVersion);
+        response.setLicense(licenseInfo);
+
+        // 添加 RSA 签名
+        addUpgradeSignature(response);
+
+        return response;
+    }
+
+    /**
+     * 处理扩展包激活
+     */
+    private com.tecbinai.dto.LicenseUpgradeResponse handleAddonActivation(
+            VerificationKey currentKey, VerificationKey addonKey, String appVersion) {
+
+        String addonType = addonKey.getAddonType();
+
+        // 检查是否重复激活同类型扩展包
+        LambdaQueryWrapper<VerificationKey> dupWrapper = new LambdaQueryWrapper<>();
+        dupWrapper.eq(VerificationKey::getParentKeyId, currentKey.getId())
+                  .eq(VerificationKey::getKeyType, "addon")
+                  .eq(VerificationKey::getAddonType, addonType)
+                  .eq(VerificationKey::getStatus, "active");
+        List<VerificationKey> existingAddons = keyMapper.selectList(dupWrapper);
+
+        // 检查是否有未过期的同类扩展包
+        LocalDateTime now = LocalDateTime.now();
+        for (VerificationKey existing : existingAddons) {
+            if (existing.getExpiresAt() == null || existing.getExpiresAt().isAfter(now)) {
+                return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                    com.tecbinai.dto.LicenseUpgradeResponse.ERROR_ADDON_DUPLICATE,
+                    "该扩展包已激活"
+                );
+            }
+        }
+
+        // CAS 原子消费扩展码（防双花）
+        int affected = keyMapper.casConsumeKey(addonKey.getId(), currentKey.getId());
+        if (affected == 0) {
+            return com.tecbinai.dto.LicenseUpgradeResponse.fail(
+                com.tecbinai.dto.LicenseUpgradeResponse.ERROR_UPGRADE_KEY_INVALID,
+                "该激活码已被使用"
+            );
+        }
+
+        // 扩展包独立到期：从激活时起计算
+        LocalDateTime addonExpiresAt = addonKey.getExpiresAt() != null ? addonKey.getExpiresAt() : now.plusDays(365);
+
+        // 创建一条绑定到主 key 的 addon 记录（用于 getActiveAddons 查询）
+        VerificationKey addonRecord = new VerificationKey();
+        addonRecord.setKeyValue(addonKey.getKeyValue() + "-activated");
+        addonRecord.setStatus("active");
+        addonRecord.setKeyType("addon");
+        addonRecord.setAddonType(addonType);
+        addonRecord.setParentKeyId(currentKey.getId());
+        addonRecord.setTier(determineTierFromKey(currentKey));
+        addonRecord.setExpiresAt(addonExpiresAt);
+        addonRecord.setActivatedAt(now);
+        addonRecord.setCreatedAt(now);
+        addonRecord.setUseCount(0);
+        addonRecord.setMaxUseCount(0);
+        addonRecord.setDeviceLimit(0);
+        keyMapper.insert(addonRecord);
+
+        // 写入 key_features 表（扩展包功能权限）
+        List<String> addonFeatures = getAddonFeatureCodes(addonType);
+        for (String featureCode : addonFeatures) {
+            KeyFeature kf = new KeyFeature();
+            kf.setKeyId(currentKey.getId());
+            kf.setFeatureCode(featureCode);
+            kf.setSource("addon");
+            kf.setSourceKeyId(addonRecord.getId());
+            kf.setExpiresAt(addonExpiresAt);
+            keyFeatureMapper.insert(kf);
+        }
+
+        // 记录升级日志
+        String currentTier = determineTierFromKey(currentKey);
+        UpgradeLog logEntry = new UpgradeLog();
+        logEntry.setTargetKeyId(currentKey.getId());
+        logEntry.setUpgradeKeyId(addonKey.getId());
+        logEntry.setFromTier(currentTier);
+        logEntry.setToTier(currentTier); // 扩展包不改变基础版本
+        logEntry.setOperatorType("user");
+        logEntry.setRemark("扩展包激活: " + addonType);
+        upgradeLogMapper.insert(logEntry);
+
+        log.info("扩展包激活成功: keyId={}, addonType={}, addonKeyId={}",
+            currentKey.getId(), addonType, addonKey.getId());
+
+        // 构建响应
+        com.tecbinai.dto.LicenseUpgradeResponse response = com.tecbinai.dto.LicenseUpgradeResponse.success(
+            "addon", currentTier, currentTier,
+            "扩展包激活成功！" + getAddonName(addonType) + " 已激活"
+        );
+
+        LicenseInfo licenseInfo = buildLicenseInfo(currentKey, appVersion);
+        response.setLicense(licenseInfo);
+        addUpgradeSignature(response);
+
+        return response;
+    }
+
+    /**
+     * 为升级响应添加 RSA 签名
+     */
+    private void addUpgradeSignature(com.tecbinai.dto.LicenseUpgradeResponse response) {
+        if (response.getServerTime() == null) {
+            response.setServerTime(System.currentTimeMillis());
+        }
+        if (rsaSignUtil.isEnabled()) {
+            String signContent = response.buildSignContent();
+            response.setSignature(rsaSignUtil.sign(signContent));
+            response.setSignatureV2(rsaSignUtil.signV2(signContent));
+        }
+    }
+
+    /**
      * 为 LicenseInfo 附加技术支持群二维码和购买链接
-     * 
+     *
      * - supportQrcode: 所有已激活用户都返回（根据 keyType 分流到不同文件夹）
      * - purchaseUrl: 仅 keyType=test/trial 时返回
      */
@@ -946,19 +1356,43 @@ public class LicenseService {
     private String determineTier(String keyValue) {
         if (keyValue.startsWith("test-")) {
             return "test";
+        } else if (keyValue.startsWith("trial-")) {
+            return "trial";
+        } else if (keyValue.startsWith("clpro-")) {
+            return "pro";
         }
         return "basic";
     }
-    
+
+    /**
+     * 根据数据库中存储的 tier 判断（优先用DB值，回退用前缀推断）
+     */
+    private String determineTierFromKey(VerificationKey key) {
+        if (StringUtils.hasText(key.getTier())) {
+            return key.getTier();
+        }
+        return determineTier(key.getKeyValue());
+    }
+
     /**
      * 获取等级名称
      */
     private String getTierName(String tier) {
         switch (tier) {
             case "test": return "测试版";
+            case "trial": return "试用版";
             case "basic": return "基础版";
+            case "pro": return "高级版";
             default: return "基础版";
         }
+    }
+
+    /**
+     * 判断是否是支持多版本体系的客户端 (>= 1.7.0)
+     */
+    private boolean isMultiTierClient(String appVersion) {
+        if (!StringUtils.hasText(appVersion)) return false;
+        return compareVersion(appVersion, "1.7.0") >= 0;
     }
     
     /**
@@ -2069,7 +2503,7 @@ public class LicenseService {
     private int getValidDaysForKey(String keyValue) {
         if (keyValue.startsWith("test-") || keyValue.startsWith("trial-")) {
             return TEST_KEY_VALID_DAYS;  // 7天
-        } else if (keyValue.startsWith("clawd-") || keyValue.startsWith("claw-")) {
+        } else if (keyValue.startsWith("clawd-") || keyValue.startsWith("claw-") || keyValue.startsWith("clpro-")) {
             return CLAWD_KEY_VALID_DAYS;  // 365天
         }
         // 默认365天

@@ -127,6 +127,17 @@ public class LicenseVerifyResponse {
          * 购买链接（仅 keyType=test/trial 时返回）
          */
         private String purchaseUrl;
+
+        /**
+         * 已激活扩展包列表（新版客户端 >=1.7.0 使用，老客户端忽略）
+         * 始终返回数组（空数组 [] 或有内容）
+         */
+        private List<AddonInfo> addons;
+
+        /**
+         * 可升级信息（当前版本可升级时返回，无可升级则 null）
+         */
+        private UpgradeAvailableInfo upgradeAvailable;
     }
     
     @Data
@@ -203,6 +214,30 @@ public class LicenseVerifyResponse {
         private Boolean blocking;      // 是否阻止继续使用
     }
     
+    /**
+     * 已激活扩展包信息
+     */
+    @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class AddonInfo {
+        private String type;             // 扩展包类型: skills_premium/skills_s1/skills_s2
+        private String name;             // 扩展包名称
+        private LocalDateTime expiresAt; // 独立过期时间
+        private List<String> features;   // 扩展包功能列表
+    }
+
+    /**
+     * 可升级信息（basic → pro）
+     */
+    @Data
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public static class UpgradeAvailableInfo {
+        private String targetTier;       // 目标版本: pro
+        private String targetTierName;   // 目标版本名称: 高级版
+        private Integer upgradePrice;    // 升级价格（元）
+        private String description;      // 升级描述
+    }
+
     // ========== 签名相关方法 ==========
     
     /**

@@ -1,0 +1,12 @@
+package com.tecbinai.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.tecbinai.entity.TierConfig;
+import org.apache.ibatis.annotations.Mapper;
+
+/**
+ * 版本功能配置 Mapper
+ */
+@Mapper
+public interface TierConfigMapper extends BaseMapper<TierConfig> {
+}

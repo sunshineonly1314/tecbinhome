@@ -46,9 +46,15 @@ public class AdminController {
     // clawd 正式秘钥：每次 10 个，每日 100 个
     private static final int KEYGEN_BATCH_SIZE = 10;
     private static final int KEYGEN_DAILY_LIMIT = 100;
+    // clpro 高级版秘钥：每次 10 个，每日 50 个
+    private static final int PROGEN_BATCH_SIZE = 10;
+    private static final int PROGEN_DAILY_LIMIT = 50;
     // test 测试秘钥：每次最多 10 个，每日 20 个
     private static final int TESTGEN_MAX_BATCH = 10;
     private static final int TESTGEN_DAILY_LIMIT = 20;
+    // 升级码/扩展码：每次最多 20 个，每日 100 个
+    private static final int UPGRADE_MAX_BATCH = 20;
+    private static final int UPGRADE_DAILY_LIMIT = 100;
     
     /**
      * 获取管理后台统计数据
@@ -255,6 +261,141 @@ public class AdminController {
             return Result.fail(e.getMessage());
         } catch (Exception e) {
             log.error("Web generate test keys error", e);
+            return Result.fail("生成失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 生成 clpro 高级版秘钥
+     */
+    @GetMapping("/web-generate-pro-keys")
+    public Result<?> webGenerateProKeys(
+            @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
+            @RequestParam(required = false) String adminSecret) {
+        String secret = headerSecret != null ? headerSecret : adminSecret;
+        if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
+            log.warn("Invalid adminSecret attempt for pro-keygen");
+            return Result.fail("adminSecret 错误");
+        }
+
+        try {
+            List<VerificationKey> keys = keyService.webGenerateProKeys(PROGEN_BATCH_SIZE, PROGEN_DAILY_LIMIT);
+
+            List<String> keyValues = keys.stream()
+                    .map(VerificationKey::getKeyValue)
+                    .collect(Collectors.toList());
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("keys", keyValues);
+            result.put("count", keyValues.size());
+
+            log.info("Generated {} pro keys via web interface", keyValues.size());
+            return Result.success(result);
+        } catch (IllegalStateException e) {
+            log.warn("Web generate pro keys failed: {}", e.getMessage());
+            return Result.fail(e.getMessage());
+        } catch (Exception e) {
+            log.error("Web generate pro keys error", e);
+            return Result.fail("生成失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 通用激活码生成接口（支持版本码/升级码/扩展码）
+     *
+     * POST /admin/generate-keys
+     *
+     * 参数:
+     * - type: license / upgrade / addon
+     * - prefix: clawd / clpro / test / trial（版本码专用）
+     * - fromTier / toTier: basic / pro（升级码专用）
+     * - addonType: skills_premium / skills_s1 / skills_s2（扩展码专用）
+     * - count: 生成数量
+     * - validDays: 有效期天数（升级码/扩展码必填）
+     */
+    @PostMapping("/generate-keys")
+    public Result<?> generateKeys(
+            @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
+            @RequestParam(required = false) String adminSecret,
+            @RequestParam String type,
+            @RequestParam(required = false) String prefix,
+            @RequestParam(defaultValue = "10") int count,
+            @RequestParam(defaultValue = "30") int validDays,
+            @RequestParam(required = false) String fromTier,
+            @RequestParam(required = false) String toTier,
+            @RequestParam(required = false) String addonType) {
+
+        String secret = headerSecret != null ? headerSecret : adminSecret;
+        if (!SecurityUtil.constantTimeEquals(this.opsSecret, secret)) {
+            log.warn("Invalid secret attempt for generate-keys");
+            return Result.fail("secret 错误");
+        }
+
+        if (count < 1 || count > UPGRADE_MAX_BATCH) {
+            return Result.fail("生成数量须在 1~" + UPGRADE_MAX_BATCH + " 之间");
+        }
+        if (validDays < 1 || validDays > 365) {
+            return Result.fail("有效期须在 1~365 天之间");
+        }
+
+        // 白名单校验
+        java.util.Set<String> validTiers = java.util.Set.of("basic", "pro");
+        java.util.Set<String> validPrefixes = java.util.Set.of("clawd", "clpro", "test", "trial");
+        java.util.Set<String> validAddonTypes = java.util.Set.of("skills_premium", "skills_s1", "skills_s2");
+
+        try {
+            List<VerificationKey> keys;
+            String batchId = "GEN-" + type.toUpperCase() + "-" + System.currentTimeMillis();
+
+            switch (type) {
+                case "license":
+                    if (prefix == null) prefix = "clawd";
+                    if (!validPrefixes.contains(prefix)) {
+                        return Result.fail("prefix 必须是 clawd / clpro / test / trial");
+                    }
+                    keys = keyService.batchGenerateKeys(count, prefix, batchId, null);
+                    break;
+                case "upgrade":
+                    if (fromTier == null || toTier == null) {
+                        return Result.fail("升级码需要指定 fromTier 和 toTier");
+                    }
+                    if (!validTiers.contains(fromTier) || !validTiers.contains(toTier)) {
+                        return Result.fail("fromTier/toTier 必须是 basic 或 pro");
+                    }
+                    if (fromTier.equals(toTier)) {
+                        return Result.fail("fromTier 和 toTier 不能相同");
+                    }
+                    keys = keyService.batchGenerateUpgradeKeys(count, fromTier, toTier, validDays, batchId);
+                    break;
+                case "addon":
+                    if (addonType == null) {
+                        return Result.fail("扩展码需要指定 addonType");
+                    }
+                    if (!validAddonTypes.contains(addonType)) {
+                        return Result.fail("addonType 必须是 skills_premium / skills_s1 / skills_s2");
+                    }
+                    keys = keyService.batchGenerateAddonKeys(count, addonType, validDays, batchId);
+                    break;
+                default:
+                    return Result.fail("type 必须是 license / upgrade / addon");
+            }
+
+            List<String> keyValues = keys.stream()
+                    .map(VerificationKey::getKeyValue)
+                    .collect(Collectors.toList());
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("keys", keyValues);
+            result.put("count", keyValues.size());
+            result.put("type", type);
+
+            log.info("Generated {} {} keys via generate-keys API", keyValues.size(), type);
+            return Result.success(result);
+        } catch (IllegalStateException e) {
+            log.warn("Generate keys failed: {}", e.getMessage());
+            return Result.fail(e.getMessage());
+        } catch (Exception e) {
+            log.error("Generate keys error", e);
             return Result.fail("生成失败: " + e.getMessage());
         }
     }

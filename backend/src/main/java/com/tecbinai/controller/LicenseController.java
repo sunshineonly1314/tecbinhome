@@ -108,8 +108,48 @@ public class LicenseController {
     }
     
     /**
+     * 激活码升级（升级码 / 扩展包激活）
+     *
+     * POST /api/v1/license/upgrade
+     */
+    @PostMapping("/upgrade")
+    public Result<LicenseUpgradeResponse> upgrade(@Valid @RequestBody LicenseUpgradeRequest request,
+                                                   HttpServletRequest httpRequest) {
+        String clientIp = getClientIp(httpRequest);
+
+        // 限流检查（复用 currentKey 的限流维度）
+        if (licenseRateLimitService.isAnyBlocked(clientIp, request.getCurrentKey(), request.getDeviceId())) {
+            log.warn("Upgrade blocked by rate limit: ip={}, key={}", clientIp, maskKey(request.getCurrentKey()));
+            return Result.fail(429, "请求过于频繁，请稍后再试");
+        }
+
+        log.info("升级请求: currentKey={}, upgradeKey={}, version={}, ip={}",
+            maskKey(request.getCurrentKey()),
+            maskKey(request.getUpgradeKey()),
+            request.getAppVersion(),
+            clientIp);
+
+        LicenseUpgradeResponse response = licenseService.upgradeLicense(request);
+
+        if (Boolean.TRUE.equals(response.getSuccess())) {
+            log.info("升级成功: currentKey={}, type={}, {} -> {}",
+                maskKey(request.getCurrentKey()),
+                response.getUpgradeType(),
+                response.getFromTier(),
+                response.getToTier());
+        } else {
+            log.warn("升级失败: currentKey={}, errorCode={}, errorMessage={}",
+                maskKey(request.getCurrentKey()),
+                response.getErrorCode(),
+                response.getErrorMessage());
+        }
+
+        return Result.success(response);
+    }
+
+    /**
      * 获取/续期短期令牌
-     * 
+     *
      * POST /api/v1/license/token
      * 
      * 短期令牌用于增强授权防护：

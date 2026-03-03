@@ -66,9 +66,34 @@ public class VerificationKey {
     private LocalDateTime lastVerifyAt;
     
     /**
-     * 产品等级: basic/test
+     * 产品等级: basic/pro/test/trial
      */
     private String tier;
+
+    /**
+     * 激活码类型: license(版本码)/upgrade(升级码)/addon(扩展包码)
+     */
+    private String keyType;
+
+    /**
+     * 升级码专用：源版本(如basic)
+     */
+    private String upgradeFromTier;
+
+    /**
+     * 升级码专用：目标版本(如pro)
+     */
+    private String upgradeToTier;
+
+    /**
+     * 升级码/扩展包激活后关联到的主激活码ID
+     */
+    private Long parentKeyId;
+
+    /**
+     * 扩展包类型: skills_premium/skills_s1/skills_s2
+     */
+    private String addonType;
     
     /**
      * 撤销原因/自定义消息

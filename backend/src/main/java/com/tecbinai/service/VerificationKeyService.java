@@ -158,28 +158,35 @@ public class VerificationKeyService {
     public VerificationKey generateKey(Long userId, String purchaseOrderId, int validDays) {
         return generateKeyWithType(userId, purchaseOrderId, validDays, "clawd");
     }
-    
+
     /**
      * 生成测试版授权码（test，7天有效期）
      */
     public VerificationKey generateTestKey(Long userId, String purchaseOrderId) {
         return generateKeyWithType(userId, purchaseOrderId, TEST_KEY_VALID_DAYS, "test");
     }
-    
+
     /**
      * 生成正式版授权码（clawd，1年有效期）
      */
     public VerificationKey generateClawdKey(Long userId, String purchaseOrderId) {
         return generateKeyWithType(userId, purchaseOrderId, CLAWD_KEY_VALID_DAYS, "clawd");
     }
-    
+
+    /**
+     * 生成高级版授权码（clpro，1年有效期）
+     */
+    public VerificationKey generateProKey(Long userId, String purchaseOrderId) {
+        return generateKeyWithType(userId, purchaseOrderId, CLAWD_KEY_VALID_DAYS, "clpro");
+    }
+
     /**
      * 生成指定类型的授权码
      */
-    private VerificationKey generateKeyWithType(Long userId, String purchaseOrderId, int validDays, String keyType) {
+    private VerificationKey generateKeyWithType(Long userId, String purchaseOrderId, int validDays, String keyPrefix) {
         VerificationKey key = new VerificationKey();
         key.setUserId(userId);
-        key.setKeyValue(generateKeyValueWithPrefix(keyType));
+        key.setKeyValue(generateKeyValueWithPrefix(keyPrefix));
         key.setPurchaseOrderId(purchaseOrderId);
         key.setStatus("active");
         // expiresAt 不在生成时设置，等用户首次激活（设备绑定）时再计算，
@@ -189,7 +196,18 @@ public class VerificationKeyService {
         key.setUseCount(0);
         key.setMaxUseCount(999);  // 不限使用次数
         key.setDeviceLimit(DEFAULT_DEVICE_LIMIT);
-        key.setTier("basic");  // 都是基础版
+        key.setKeyType("license");
+
+        // 根据前缀确定 tier
+        if ("clpro".equals(keyPrefix)) {
+            key.setTier("pro");
+        } else if ("test".equals(keyPrefix)) {
+            key.setTier("test");
+        } else if ("trial".equals(keyPrefix)) {
+            key.setTier("trial");
+        } else {
+            key.setTier("basic");
+        }
 
         keyMapper.insert(key);
         return key;
@@ -214,14 +232,14 @@ public class VerificationKeyService {
      * @param expiresAt 过期时间（null 表示首次激活时再计算）
      * @return 生成的卡密列表
      */
-    public List<VerificationKey> batchGenerateKeys(int count, String keyType, String batchId, LocalDateTime expiresAt) {
+    public List<VerificationKey> batchGenerateKeys(int count, String keyPrefix, String batchId, LocalDateTime expiresAt) {
         List<VerificationKey> keys = new java.util.ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
 
         for (int i = 0; i < count; i++) {
             VerificationKey key = new VerificationKey();
             key.setUserId(null);
-            key.setKeyValue(generateKeyValueWithPrefix(keyType));
+            key.setKeyValue(generateKeyValueWithPrefix(keyPrefix));
             key.setPurchaseOrderId(batchId + "-" + String.format("%04d", i + 1));
             key.setStatus("active");
             key.setExpiresAt(expiresAt);
@@ -229,7 +247,94 @@ public class VerificationKeyService {
             key.setUseCount(0);
             key.setMaxUseCount(999);
             key.setDeviceLimit(DEFAULT_DEVICE_LIMIT);
-            key.setTier("basic");
+            key.setKeyType("license");
+
+            // 根据前缀确定 tier
+            if ("clpro".equals(keyPrefix)) {
+                key.setTier("pro");
+            } else if ("test".equals(keyPrefix)) {
+                key.setTier("test");
+            } else if ("trial".equals(keyPrefix)) {
+                key.setTier("trial");
+            } else {
+                key.setTier("basic");
+            }
+
+            keyMapper.insert(key);
+            keys.add(key);
+        }
+
+        return keys;
+    }
+
+    /**
+     * 批量生成升级码
+     * @param count 数量
+     * @param fromTier 源版本 (如 basic)
+     * @param toTier 目标版本 (如 pro)
+     * @param validDays 升级码有效期（购买后N天内需使用）
+     * @param batchId 批次ID
+     */
+    public List<VerificationKey> batchGenerateUpgradeKeys(int count, String fromTier, String toTier, int validDays, String batchId) {
+        List<VerificationKey> keys = new java.util.ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+        String prefix = "upg-" + fromTier.charAt(0) + toTier.charAt(0); // e.g. upg-bp
+
+        for (int i = 0; i < count; i++) {
+            VerificationKey key = new VerificationKey();
+            key.setUserId(null);
+            key.setKeyValue(generateKeyValueWithPrefix(prefix));
+            key.setPurchaseOrderId(batchId + "-" + String.format("%04d", i + 1));
+            key.setStatus("active");
+            key.setExpiresAt(now.plusDays(validDays));
+            key.setCreatedAt(now);
+            key.setUseCount(0);
+            key.setMaxUseCount(1); // 升级码只能用1次
+            key.setDeviceLimit(0); // 升级码不绑定设备
+            key.setKeyType("upgrade");
+            key.setTier(toTier);
+            key.setUpgradeFromTier(fromTier);
+            key.setUpgradeToTier(toTier);
+
+            keyMapper.insert(key);
+            keys.add(key);
+        }
+
+        return keys;
+    }
+
+    /**
+     * 批量生成扩展包码
+     * @param count 数量
+     * @param addonType 扩展包类型 (skills_premium/skills_s1/skills_s2)
+     * @param validDays 扩展包有效期
+     * @param batchId 批次ID
+     */
+    public List<VerificationKey> batchGenerateAddonKeys(int count, String addonType, int validDays, String batchId) {
+        List<VerificationKey> keys = new java.util.ArrayList<>();
+        LocalDateTime now = LocalDateTime.now();
+        // 根据 addonType 确定前缀
+        String prefix;
+        switch (addonType) {
+            case "skills_premium": prefix = "skill-premium"; break;
+            case "skills_s1": prefix = "skill-s1"; break;
+            case "skills_s2": prefix = "skill-s2"; break;
+            default: prefix = "skill-" + addonType; break;
+        }
+
+        for (int i = 0; i < count; i++) {
+            VerificationKey key = new VerificationKey();
+            key.setUserId(null);
+            key.setKeyValue(generateKeyValueWithPrefix(prefix));
+            key.setPurchaseOrderId(batchId + "-" + String.format("%04d", i + 1));
+            key.setStatus("active");
+            key.setExpiresAt(now.plusDays(validDays));
+            key.setCreatedAt(now);
+            key.setUseCount(0);
+            key.setMaxUseCount(1); // 扩展包码只能用1次
+            key.setDeviceLimit(0); // 扩展包码不绑定设备
+            key.setKeyType("addon");
+            key.setAddonType(addonType);
 
             keyMapper.insert(key);
             keys.add(key);
@@ -425,6 +530,13 @@ public class VerificationKeyService {
      */
     public List<VerificationKey> webGenerateTestKeys(int batchSize, int dailyLimit, int validDays) {
         return webGenerateKeysInternal(batchSize, dailyLimit, "TESTGEN", "test", validDays);
+    }
+
+    /**
+     * 浏览器访问专用：批量生成 clpro 高级版卡密
+     */
+    public List<VerificationKey> webGenerateProKeys(int batchSize, int dailyLimit) {
+        return webGenerateKeysInternal(batchSize, dailyLimit, "PROGEN", "clpro");
     }
 
     /**
