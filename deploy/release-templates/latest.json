@@ -1,0 +1,29 @@
+{
+  "version": "2026.2.28",
+  "mandatory": false,
+  "changelog": {
+    "zh-CN": "- 修复了某个问题\n- 新增了某个功能",
+    "en-US": "- Fixed something\n- Added something"
+  },
+  "summary": "本次更新修复了若干问题，提升了稳定性",
+
+  "deltas": [
+    {
+      "from": "2026.2.25",
+      "url": "https://www.obplugins.cn/releases/2026.2.28/delta-from-2026.2.25.tar.gz",
+      "sha256": "abc123def456...",
+      "size": 5242880
+    }
+  ],
+
+  "url": {
+    "full": "https://www.obplugins.cn/releases/2026.2.28/full.tar.gz"
+  },
+  "fullSize": 52428800,
+  "fullSha256": "def456abc789...",
+
+  "checksumsUrl": "https://www.obplugins.cn/releases/2026.2.28/checksums.json",
+
+  "installerUrl": "https://www.obplugins.cn/releases/2026.2.28/ClawdbotCN_2026.2.28_x64-setup.exe",
+  "installerSize": 104857600
+}

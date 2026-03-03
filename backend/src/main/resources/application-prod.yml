@@ -1,0 +1,38 @@
+# 生产环境配置
+# 数据库连接与主配置一致，使用腾讯云 MySQL
+
+# 生产环境允许跨域
+cors:
+  allowed-origins: https://www.obplugins.cn,https://obplugins.cn
+
+# MyBatis Plus 生产环境关闭 SQL 日志
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# 日志级别
+logging:
+  level:
+    com.tecbinai: info
+    org.springframework: warn
+
+# Actuator: 生产环境仅暴露 health，隐藏所有细节
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: never
+
+# Server
+server:
+  port: 8081
+  # 不在响应头暴露 server 信息
+  server-header: ""
+  error:
+    # 不在错误响应中包含堆栈信息
+    include-stacktrace: never
+    include-message: never

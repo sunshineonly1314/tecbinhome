@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:tecbinai_test;MODE=MySQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/schema-h2.sql
+      continue-on-error: true
+
+# 测试环境禁用技能同步，避免外网依赖与后台线程噪音
+skills-proxy:
+  enabled: false
+
+logging:
+  level:
+    com.tecbinai: info

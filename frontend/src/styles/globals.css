@@ -1,0 +1,384 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ========================================
+   Tecbinai 专业深色主题全局样式
+   ======================================== */
+
+/* 基础重置 */
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  
+  body {
+    @apply antialiased;
+    font-feature-settings: 'liga' on;
+    /* 中文字体渲染优化 */
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  
+  /* 中文字体优化 - 提升可读性 */
+  :lang(zh),
+  :lang(zh-CN),
+  :lang(zh-Hans) {
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Source Han Sans SC", system-ui, sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+  }
+  
+  /* 暗色模式默认 - 深海蓝灰 */
+  html.dark {
+    color-scheme: dark;
+    background: #0a0f14;
+  }
+  
+  html.light {
+    color-scheme: light;
+    background: #F8FAFC;
+  }
+  
+  /* 选中文字颜色 - 翡翠绿 */
+  ::selection {
+    background: rgba(16, 185, 129, 0.3);
+    color: #10B981;
+  }
+}
+
+/* ========================================
+   组件样式
+   ======================================== */
+
+@layer components {
+  /* 毛玻璃面板 - 专业风格 */
+  .glass-panel {
+    @apply backdrop-blur-xl border rounded-2xl;
+  }
+  
+  .dark .glass-panel {
+    background: rgba(17, 25, 33, 0.85);
+    border-color: rgba(30, 42, 54, 0.8);
+  }
+  
+  .light .glass-panel {
+    background: rgba(255, 255, 255, 0.85);
+    border-color: rgba(226, 232, 240, 0.8);
+  }
+  
+  /* Bento 卡片 - 专业风格 */
+  .bento-card {
+    @apply relative overflow-hidden rounded-2xl border transition-all duration-300;
+  }
+  
+  .dark .bento-card {
+    @apply bg-dark-card border-dark-border;
+  }
+  
+  .light .bento-card {
+    @apply bg-light-card border-light-border shadow-sm;
+  }
+  
+  /* Bento 卡片光晕效果 - 柔和翡翠绿 */
+  .bento-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: radial-gradient(
+      600px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(16, 185, 129, 0.08),
+      transparent 40%
+    );
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    pointer-events: none;
+    z-index: 1;
+  }
+  
+  .bento-card:hover::before {
+    opacity: 1;
+  }
+  
+  /* 主按钮 - 专业风格 */
+  .btn-primary {
+    @apply relative px-6 py-3 rounded-xl font-semibold transition-all duration-200;
+    @apply bg-cyber-green text-white;
+    @apply hover:shadow-brand-green hover:brightness-110;
+  }
+  
+  .btn-primary:hover {
+    @apply scale-[1.02];
+  }
+  
+  .btn-primary:active {
+    @apply scale-[0.98];
+  }
+  
+  /* 次按钮 - 专业风格 */
+  .btn-secondary {
+    @apply px-6 py-3 rounded-xl font-semibold transition-all duration-200;
+    @apply border border-cyber-green/50 text-cyber-green;
+    @apply hover:bg-cyber-green/10 hover:border-cyber-green;
+  }
+  
+  /* 输入框 - 专业风格 */
+  .cyber-input {
+    @apply w-full px-4 py-3 rounded-xl text-sm transition-all;
+    @apply bg-transparent border border-dark-border;
+    @apply focus:outline-none focus:border-cyber-green focus:ring-2 focus:ring-cyber-green/20;
+  }
+  
+  .dark .cyber-input {
+    @apply text-dark-title placeholder-dark-subtitle;
+  }
+  
+  .light .cyber-input {
+    @apply text-light-title placeholder-light-subtitle border-light-border;
+    @apply focus:border-cyber-green;
+  }
+  
+  /* 终端样式 - 专业 IDE 风格 */
+  .terminal {
+    @apply font-mono text-sm rounded-2xl border overflow-hidden;
+    background: #0f1419;
+    border-color: #1e2a36;
+  }
+  
+  .terminal-header {
+    @apply flex items-center gap-2 px-4 py-3 border-b;
+    border-color: #1e2a36;
+    background: rgba(16, 185, 129, 0.03);
+  }
+  
+  .terminal-dot {
+    @apply w-3 h-3 rounded-full;
+  }
+  
+  /* 柔和的窗口按钮颜色 */
+  .terminal-dot.red { background: #6b7280; }
+  .terminal-dot.yellow { background: #9ca3af; }
+  .terminal-dot.green { background: #10B981; }
+  
+  .terminal-body {
+    @apply p-4 overflow-auto;
+    max-height: 400px;
+  }
+  
+  .terminal-line {
+    @apply flex;
+  }
+  
+  .terminal-prompt {
+    @apply text-cyber-green mr-2 select-none;
+  }
+  
+  .terminal-text {
+    @apply text-slate-400;
+  }
+  
+  /* 状态指示器 - 更柔和 */
+  .status-online {
+    @apply relative flex items-center gap-2 text-xs uppercase tracking-wider;
+    @apply text-cyber-green;
+  }
+  
+  .status-online::before {
+    content: '';
+    @apply w-2 h-2 rounded-full bg-cyber-green animate-pulse;
+  }
+  
+  /* 渐变边框效果 - 柔和版 */
+  .neon-border {
+    @apply relative;
+  }
+  
+  .neon-border::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(135deg, #10B981, #3B82F6, #10B981);
+    background-size: 200% 200%;
+    animation: breathing 4s ease-in-out infinite;
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    z-index: -1;
+    opacity: 0.6;
+  }
+  
+  @keyframes breathing {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  
+  /* 专业卡片 */
+  .cyber-card {
+    @apply relative p-6 rounded-2xl border transition-all duration-300;
+    @apply bg-dark-card border-dark-border;
+    @apply hover:border-cyber-green/40;
+  }
+  
+  .light .cyber-card {
+    @apply bg-light-card border-light-border;
+    @apply hover:border-cyber-green/50 hover:shadow-lg;
+  }
+  
+  .cyber-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(16, 185, 129, 0.5), transparent);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  
+  .cyber-card:hover::before {
+    opacity: 1;
+  }
+  
+  /* 标签样式 */
+  .cyber-tag {
+    @apply px-3 py-1 text-xs uppercase tracking-wider rounded-full;
+    @apply bg-cyber-green/10 text-cyber-green border border-cyber-green/30;
+  }
+  
+  .cyber-tag.blue {
+    @apply bg-cyber-blue/10 text-cyber-blue border-cyber-blue/30;
+  }
+  
+  .cyber-tag.purple {
+    @apply bg-cyber-purple/10 text-cyber-purple border-cyber-purple/30;
+  }
+  
+  /* 徽章显示 */
+  .level-badge {
+    @apply inline-flex items-center px-2.5 py-1 text-sm font-semibold;
+    @apply bg-cyber-green/15 text-cyber-green border border-cyber-green/40 rounded-full;
+  }
+  
+  /* 经验标签 */
+  .exp-tag {
+    @apply text-sm text-dark-subtitle font-medium;
+  }
+}
+
+/* ========================================
+   工具类
+   ======================================== */
+
+@layer utilities {
+  /* 品牌色文字 - 去掉刺眼发光 */
+  .text-neon {
+    @apply text-cyber-green font-semibold;
+  }
+  
+  .text-neon-blue {
+    @apply text-cyber-blue font-semibold;
+  }
+  
+  /* 文字渐变 - 专业风格 */
+  .text-gradient {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(135deg, #10B981, #3B82F6);
+  }
+  
+  .text-gradient-cyber {
+    @apply bg-clip-text text-transparent;
+    background-image: linear-gradient(90deg, #10B981, #3B82F6, #8B5CF6);
+  }
+  
+  /* 隐藏滚动条 */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  
+  /* 自定义滚动条 - 专业风格 */
+  .scrollbar-cyber::-webkit-scrollbar {
+    width: 6px;
+  }
+  
+  .scrollbar-cyber::-webkit-scrollbar-track {
+    background: #0f1419;
+  }
+  
+  .scrollbar-cyber::-webkit-scrollbar-thumb {
+    background: #1e2a36;
+    border-radius: 3px;
+  }
+  
+  .scrollbar-cyber::-webkit-scrollbar-thumb:hover {
+    background: #10B981;
+  }
+  
+  /* 动画延迟 */
+  .delay-100 { animation-delay: 100ms; }
+  .delay-200 { animation-delay: 200ms; }
+  .delay-300 { animation-delay: 300ms; }
+  .delay-400 { animation-delay: 400ms; }
+  .delay-500 { animation-delay: 500ms; }
+  
+  /* 闪烁光标 */
+  .cursor-blink::after {
+    content: '_';
+    animation: blink 1s step-end infinite;
+  }
+  
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+  
+  /* 格子背景 - 更柔和 */
+  .bg-grid {
+    background-image: 
+      linear-gradient(rgba(16, 185, 129, 0.02) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(16, 185, 129, 0.02) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  
+  /* 渐变背景 - 专业深色 */
+  .bg-cyber-gradient {
+    background: 
+      radial-gradient(ellipse at 20% 20%, rgba(16, 185, 129, 0.06), transparent 50%),
+      radial-gradient(ellipse at 80% 80%, rgba(59, 130, 246, 0.06), transparent 50%),
+      #0a0f14;
+  }
+}
+
+/* ========================================
+   减少动画偏好
+   ======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  
+  .glass-panel {
+    backdrop-filter: none !important;
+  }
+  
+  .bento-card::before {
+    display: none !important;
+  }
+}

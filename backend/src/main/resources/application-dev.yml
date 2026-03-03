@@ -1,0 +1,17 @@
+# 开发环境配置
+# 数据库连接与主配置一致，使用腾讯云 MySQL
+
+# 开发环境允许跨域
+cors:
+  allowed-origins: http://localhost:5173
+
+# 开发环境开启 SQL 日志
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# 日志级别
+logging:
+  level:
+    com.tecbinai: debug
+    org.springframework.security: debug

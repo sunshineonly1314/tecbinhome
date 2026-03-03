@@ -1,0 +1,57 @@
+# 敏感配置文件
+.server-config
+.env
+.env.local
+.env.*.local
+server_config.py
+
+# RSA 密钥（包含私钥，不能提交）
+docs/rsa-keys-generated.md
+**/private_key.pem
+
+# 依赖目录
+node_modules/
+target/
+
+# 构建产物
+dist/
+build/
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.cursor/
+.claude/
+*.swp
+*.swo
+
+# 日志
+logs/
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
+nul
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 临时测试输出和日志
+api_response.txt
+final_test_results.txt
+latest_server_logs.txt
+license_verify_response.txt
+server_logs.txt
+test_d6fb_response.txt
+keys_*.txt
+test_keys.txt
+test_keys_generated.txt
+
+# 测试截图和临时输出
+test_screenshots/
+backend/test_output.txt
+scripts/feedback_result.txt

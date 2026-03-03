@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>运营工具箱 · clawd</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+
+      body {
+        background: #0a0b0d;
+        color: #d8d8d8;
+        font-family: -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+        font-size: 13px;
+        line-height: 1.5;
+        padding: 20px 16px 40px;
+      }
+
+      .wrap { max-width: 740px; margin: 0 auto; }
+
+      /* ---- Header ---- */
+      .header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 16px; }
+      .header h1 { font-size: 17px; font-weight: 700; color: #f0f0f0; letter-spacing: .3px; }
+      .header .badge {
+        font-size: 10px; font-weight: 600; color: #36d399; background: rgba(54,211,153,.1);
+        padding: 2px 8px; border-radius: 20px; letter-spacing: .5px;
+      }
+
+      /* ---- Secret bar ---- */
+      .secret-bar {
+        display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+        padding: 10px 14px; border-radius: 10px;
+        background: #111318; border: 1px solid #1e222c;
+        margin-bottom: 4px;
+      }
+      .secret-bar label { font-size: 11px; color: #6b7280; white-space: nowrap; }
+
+      /* ---- Tabs ---- */
+      .tabs {
+        display: flex; gap: 2px; margin: 14px 0 0;
+        border-bottom: 1px solid #1e222c;
+        overflow-x: auto;
+      }
+      .tab {
+        padding: 9px 16px; font-size: 12px; font-weight: 600;
+        color: #6b7280; cursor: pointer;
+        border: 1px solid transparent; border-bottom: none;
+        border-radius: 7px 7px 0 0; background: transparent;
+        transition: all .15s; position: relative; bottom: -1px;
+        white-space: nowrap;
+      }
+      .tab:hover { color: #a0a8b8; background: #0f1116; }
+      .tab.active { color: #e8e8e8; background: #0a0b0d; border-color: #1e222c; border-bottom-color: #0a0b0d; }
+
+      .panel { display: none; padding: 18px 0 0; }
+      .panel.active { display: block; }
+
+      /* ---- Form elements ---- */
+      .desc { color: #6b7280; font-size: 11.5px; line-height: 1.6; margin-bottom: 14px; }
+
+      .field { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+      .field label { font-size: 11.5px; color: #9ca3af; min-width: 72px; }
+
+      input[type="password"], input[type="text"] {
+        flex: 1; min-width: 180px; height: 36px; padding: 0 11px;
+        border-radius: 8px; border: 1px solid #1e222c; background: #0f1116;
+        color: #e0e0e0; font-size: 12.5px; outline: none; transition: border-color .15s;
+      }
+      input:focus { border-color: #374151; }
+      input::placeholder { color: #4b5563; }
+
+      select {
+        height: 36px; padding: 0 10px; border-radius: 8px;
+        border: 1px solid #1e222c; background: #0f1116; color: #e0e0e0;
+        font-size: 12.5px; outline: none; cursor: pointer;
+        appearance: auto;
+      }
+
+      /* ---- Buttons ---- */
+      button {
+        height: 36px; padding: 0 14px; border-radius: 8px;
+        border: 1px solid #1e222c; background: #151820; color: #d0d0d0;
+        cursor: pointer; font-weight: 600; font-size: 12px;
+        transition: all .15s;
+      }
+      button:hover:not(:disabled) { background: #1a1f2a; border-color: #2a3040; }
+      button:disabled { opacity: .45; cursor: not-allowed; }
+
+      button.primary { border-color: #166534; background: #15803d; color: #fff; }
+      button.primary:hover:not(:disabled) { background: #16a34a; }
+
+      button.accent { border-color: #1e40af; background: #1d4ed8; color: #fff; }
+      button.accent:hover:not(:disabled) { background: #2563eb; }
+
+      button.danger { border-color: #7f1d1d; background: #991b1b; color: #fca5a5; }
+      button.danger:hover:not(:disabled) { background: #b91c1c; }
+
+      button.warn { border-color: #78350f; background: #92400e; color: #fcd34d; }
+      button.warn:hover:not(:disabled) { background: #a16207; }
+
+      /* ---- Msg ---- */
+      .msg { font-size: 11.5px; margin: 6px 0 0; min-height: 16px; }
+      .msg.ok  { color: #34d399; }
+      .msg.err { color: #f87171; }
+
+      /* ---- Textarea / output ---- */
+      textarea {
+        width: 100%; min-height: 220px; padding: 12px; resize: vertical;
+        border-radius: 10px; border: 1px solid #1e222c; background: #0c0d10;
+        color: #d4d4d4;
+        font-family: "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+        font-size: 11.5px; line-height: 1.7; outline: none;
+      }
+      textarea:focus { border-color: #374151; }
+
+      /* 5 个一组的分组展示 */
+      .key-output {
+        width: 100%; min-height: 220px; padding: 12px; overflow-y: auto;
+        border-radius: 10px; border: 1px solid #1e222c; background: #0c0d10;
+        font-family: "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+        font-size: 11.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-all;
+        color: #d4d4d4; user-select: all;
+      }
+      .key-output .group-sep { display: block; height: 8px; }
+
+      .hint { font-size: 11px; color: #6b7280; }
+
+      /* ---- Info card ---- */
+      .info-card {
+        margin: 10px 0; padding: 10px 14px; border-radius: 8px;
+        background: #0f1116; border: 1px solid #1e222c;
+        font-size: 12px; line-height: 1.9;
+      }
+      .info-card .lbl { color: #6b7280; display: inline-block; min-width: 72px; }
+      .info-card .val { color: #e0e0e0; }
+      .s-active  { color: #34d399; }
+      .s-revoked { color: #f87171; }
+      .s-expired { color: #fbbf24; }
+
+      /* ---- Options row ---- */
+      .opt-group {
+        display: flex; gap: 6px; flex-wrap: wrap;
+      }
+      .opt-group .opt {
+        height: 32px; padding: 0 12px; border-radius: 7px;
+        border: 1px solid #1e222c; background: #111318;
+        color: #9ca3af; font-size: 12px; font-weight: 500;
+        cursor: pointer; transition: all .15s;
+      }
+      .opt-group .opt:hover { border-color: #374151; color: #d0d0d0; }
+      .opt-group .opt.selected {
+        border-color: #1d4ed8; background: rgba(29,78,216,.15); color: #93c5fd;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="header">
+        <h1>clawd 运营工具箱</h1>
+        <span class="badge">INTERNAL</span>
+      </div>
+
+      <!-- Secret bar -->
+      <div class="secret-bar">
+        <label>adminSecret</label>
+        <input id="s" type="password" placeholder="输入管理密钥" style="min-width:220px" />
+        <button id="remember">记住</button>
+      </div>
+      <div class="msg" id="secret-msg"></div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <div class="tab active" data-tab="keygen">正式秘钥</div>
+        <div class="tab" data-tab="testgen">测试秘钥</div>
+        <div class="tab" data-tab="revoke">封禁激活码</div>
+        <div class="tab" data-tab="unbind">设备解绑</div>
+      </div>
+
+      <!-- ==================== Panel 1: clawd keygen ==================== -->
+      <div class="panel active" id="panel-keygen">
+        <p class="desc">生成 <code>clawd-</code> 正式秘钥，每次 10 个，每日上限 100 个。有效期从用户首次激活开始算 365 天。<br/>使用独立密钥，与其他运维操作不同。</p>
+        <div class="field">
+          <button id="gen" class="primary">生成 10 个</button>
+          <button id="copy" disabled>复制全部</button>
+          <span class="hint" id="count"></span>
+        </div>
+        <div class="msg" id="gen-msg"></div>
+        <div class="key-output" id="gen-out" tabindex="0">生成后的秘钥将显示在这里</div>
+      </div>
+
+      <!-- ==================== Panel 2: test keygen ==================== -->
+      <div class="panel" id="panel-testgen">
+        <p class="desc">生成 <code>test-</code> 测试秘钥供客户试用。每次最多 10 个，每日上限 20 个。</p>
+
+        <div class="field">
+          <label>生成个数</label>
+          <div class="opt-group" id="test-count-opts">
+            <div class="opt" data-val="1">1</div>
+            <div class="opt" data-val="2">2</div>
+            <div class="opt" data-val="3">3</div>
+            <div class="opt selected" data-val="5">5</div>
+            <div class="opt" data-val="10">10</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>有效期</label>
+          <div class="opt-group" id="test-days-opts">
+            <div class="opt selected" data-val="1">1 天</div>
+            <div class="opt" data-val="2">2 天</div>
+            <div class="opt" data-val="3">3 天</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <button id="test-gen" class="accent">生成测试秘钥</button>
+          <button id="test-copy" disabled>复制全部</button>
+          <span class="hint" id="test-count"></span>
+        </div>
+        <div class="msg" id="test-msg"></div>
+        <div class="key-output" id="test-out" tabindex="0">生成后的测试秘钥将显示在这里</div>
+      </div>
+
+      <!-- ==================== Panel 3: Revoke ==================== -->
+      <div class="panel" id="panel-revoke">
+        <p class="desc">客户退款时封禁激活码。封禁后客户端验证将直接失败，不可逆操作请谨慎。</p>
+        <div class="field">
+          <label>激活码</label>
+          <input id="revoke-key" type="text" placeholder="粘贴要封禁的激活码" />
+        </div>
+        <div class="field">
+          <label>封禁原因</label>
+          <input id="revoke-reason" type="text" placeholder="选填（默认：客户退款，激活码已封禁）" />
+        </div>
+        <div class="field">
+          <button id="revoke-btn" class="danger">确认封禁</button>
+        </div>
+        <div class="msg" id="revoke-msg"></div>
+        <div class="info-card" id="revoke-info" style="display:none"></div>
+      </div>
+
+      <!-- ==================== Panel 4: Unbind ==================== -->
+      <div class="panel" id="panel-unbind">
+        <p class="desc">用户更换设备或误绑定时，解绑该激活码的所有设备。解绑后用户可在新设备上立即使用，无冷却期。</p>
+        <div class="field">
+          <label>激活码</label>
+          <input id="unbind-key" type="text" placeholder="粘贴要解绑设备的激活码" />
+        </div>
+        <div class="field">
+          <button id="unbind-btn" class="warn">确认解绑</button>
+        </div>
+        <div class="msg" id="unbind-msg"></div>
+        <div class="info-card" id="unbind-info" style="display:none"></div>
+      </div>
+
+    </div>
+
+    <script>
+      const $ = id => document.getElementById(id)
+      const SK = 'keygen_admin_secret'
+
+      // ---- Helpers ----
+      function getSecret() { return ($('s').value || '').trim() }
+
+      function msg(el, text, type) {
+        el.textContent = text || ''
+        el.className = 'msg ' + (type || '')
+      }
+
+      function esc(s) {
+        const d = document.createElement('div'); d.textContent = s; return d.innerHTML
+      }
+
+      function copyText(text, msgEl) {
+        if (!text.trim()) return
+        navigator.clipboard.writeText(text).then(
+          () => msg(msgEl, '已复制到剪贴板', 'ok'),
+          () => msg(msgEl, '复制失败，请手动选中复制', 'err')
+        )
+      }
+
+      // 5 个一组排列展示
+      function renderKeysGrouped(container, keys, groupSize) {
+        if (!keys.length) { container.textContent = ''; return }
+        let html = ''
+        for (let i = 0; i < keys.length; i++) {
+          html += esc(keys[i]) + '\n'
+          if ((i + 1) % groupSize === 0 && i + 1 < keys.length) {
+            html += '<span class="group-sep"></span>'
+          }
+        }
+        container.innerHTML = html
+      }
+
+      function keysToText(keys, groupSize) {
+        let lines = []
+        for (let i = 0; i < keys.length; i++) {
+          lines.push(keys[i])
+          if ((i + 1) % groupSize === 0 && i + 1 < keys.length) lines.push('')
+        }
+        return lines.join('\n')
+      }
+
+      // Opt-group 选择器
+      function setupOptGroup(containerId) {
+        const el = $(containerId)
+        el.addEventListener('click', e => {
+          const opt = e.target.closest('.opt')
+          if (!opt) return
+          el.querySelectorAll('.opt').forEach(o => o.classList.remove('selected'))
+          opt.classList.add('selected')
+        })
+        return () => {
+          const sel = el.querySelector('.opt.selected')
+          return sel ? parseInt(sel.dataset.val) : null
+        }
+      }
+
+      // ---- Restore secret ----
+      try { const s = sessionStorage.getItem(SK); if (s) $('s').value = s } catch {}
+
+      $('remember').addEventListener('click', () => {
+        const s = getSecret()
+        if (!s) { msg($('secret-msg'), '请先输入 adminSecret', 'err'); return }
+        try { sessionStorage.setItem(SK, s); msg($('secret-msg'), '已记住（仅本会话）', 'ok') }
+        catch { msg($('secret-msg'), '记住失败', 'err') }
+      })
+
+      // ---- Tabs ----
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'))
+          document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'))
+          tab.classList.add('active')
+          $('panel-' + tab.dataset.tab).classList.add('active')
+        })
+      })
+
+      // ==================== Panel 1: clawd keygen ====================
+      let clawdKeys = []
+
+      $('gen').addEventListener('click', async () => {
+        msg($('gen-msg'), '', ''); clawdKeys = []
+        $('gen-out').textContent = ''; $('copy').disabled = true; $('count').textContent = ''
+        const s = getSecret()
+        if (!s) { msg($('gen-msg'), '请先输入 adminSecret', 'err'); return }
+
+        $('gen').disabled = true; $('gen').textContent = '生成中…'
+        try {
+          const r = await fetch('/api/admin/web-generate-clawd-keys', {
+            headers: { 'X-Admin-Secret': s }
+          })
+          const j = await r.json()
+          if (!j || j.code !== 200 || !j.data) throw new Error(j?.message || '生成失败')
+          clawdKeys = j.data.keys || []
+          renderKeysGrouped($('gen-out'), clawdKeys, 5)
+          $('copy').disabled = clawdKeys.length === 0
+          $('count').textContent = `已生成 ${clawdKeys.length} 个`
+          msg($('gen-msg'), `成功生成 ${clawdKeys.length} 个正式秘钥`, 'ok')
+        } catch (e) {
+          msg($('gen-msg'), e.message || String(e), 'err')
+        } finally {
+          $('gen').disabled = false; $('gen').textContent = '生成 10 个'
+        }
+      })
+
+      $('copy').addEventListener('click', () => {
+        msg($('gen-msg'), '', '')
+        copyText(keysToText(clawdKeys, 5), $('gen-msg'))
+      })
+
+      // ==================== Panel 2: test keygen ====================
+      const getTestCount = setupOptGroup('test-count-opts')
+      const getTestDays = setupOptGroup('test-days-opts')
+      let testKeys = []
+
+      $('test-gen').addEventListener('click', async () => {
+        msg($('test-msg'), '', ''); testKeys = []
+        $('test-out').textContent = ''; $('test-copy').disabled = true; $('test-count').textContent = ''
+        const s = getSecret()
+        if (!s) { msg($('test-msg'), '请先输入 adminSecret', 'err'); return }
+
+        const count = getTestCount() || 5
+        const days = getTestDays() || 1
+
+        $('test-gen').disabled = true; $('test-gen').textContent = '生成中…'
+        try {
+          const params = new URLSearchParams()
+          params.append('count', count)
+          params.append('validDays', days)
+
+          const r = await fetch('/api/admin/web-generate-test-keys', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Admin-Secret': s },
+            body: params.toString()
+          })
+          const j = await r.json()
+          if (!j || j.code !== 200 || !j.data) throw new Error(j?.message || '生成失败')
+          testKeys = j.data.keys || []
+          renderKeysGrouped($('test-out'), testKeys, 5)
+          $('test-copy').disabled = testKeys.length === 0
+          $('test-count').textContent = `已生成 ${testKeys.length} 个 · 有效 ${days} 天`
+          msg($('test-msg'), `成功生成 ${testKeys.length} 个测试秘钥（${days} 天有效期）`, 'ok')
+        } catch (e) {
+          msg($('test-msg'), e.message || String(e), 'err')
+        } finally {
+          $('test-gen').disabled = false; $('test-gen').textContent = '生成测试秘钥'
+        }
+      })
+
+      $('test-copy').addEventListener('click', () => {
+        msg($('test-msg'), '', '')
+        copyText(keysToText(testKeys, 5), $('test-msg'))
+      })
+
+      // ==================== Panel 3: Revoke ====================
+      $('revoke-btn').addEventListener('click', async () => {
+        msg($('revoke-msg'), '', ''); $('revoke-info').style.display = 'none'
+        const s = getSecret()
+        if (!s) { msg($('revoke-msg'), '请先输入 adminSecret', 'err'); return }
+        const kv = ($('revoke-key').value || '').trim()
+        if (!kv) { msg($('revoke-msg'), '请输入要封禁的激活码', 'err'); return }
+        const reason = ($('revoke-reason').value || '').trim()
+
+        if (!confirm(`确认封禁激活码：\n${kv}\n\n封禁后客户端将无法使用该激活码。`)) return
+
+        $('revoke-btn').disabled = true; $('revoke-btn').textContent = '处理中…'
+        try {
+          const p = new URLSearchParams()
+          p.append('keyValue', kv)
+          if (reason) p.append('reason', reason)
+          const r = await fetch('/api/admin/revoke-key', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Admin-Secret': s }, body: p.toString()
+          })
+          const j = await r.json()
+          if (!j || j.code !== 200) throw new Error(j?.message || '操作失败')
+          const d = j.data
+          msg($('revoke-msg'), '封禁成功', 'ok')
+          $('revoke-info').innerHTML = `
+            <div><span class="lbl">激活码</span><span class="val">${esc(d.keyValue)}</span></div>
+            <div><span class="lbl">状态</span><span class="val s-revoked">已封禁</span></div>
+            <div><span class="lbl">封禁原因</span><span class="val">${esc(d.revokeReason || '-')}</span></div>`
+          $('revoke-info').style.display = 'block'
+        } catch (e) {
+          msg($('revoke-msg'), e.message || String(e), 'err')
+        } finally {
+          $('revoke-btn').disabled = false; $('revoke-btn').textContent = '确认封禁'
+        }
+      })
+
+      // ==================== Panel 4: Unbind ====================
+      $('unbind-btn').addEventListener('click', async () => {
+        msg($('unbind-msg'), '', ''); $('unbind-info').style.display = 'none'
+        const s = getSecret()
+        if (!s) { msg($('unbind-msg'), '请先输入 adminSecret', 'err'); return }
+        const kv = ($('unbind-key').value || '').trim()
+        if (!kv) { msg($('unbind-msg'), '请输入激活码', 'err'); return }
+
+        $('unbind-btn').disabled = true; $('unbind-btn').textContent = '处理中…'
+        try {
+          const p = new URLSearchParams()
+          p.append('keyValue', kv)
+          const r = await fetch('/api/admin/reset-device', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Admin-Secret': s }, body: p.toString()
+          })
+          const j = await r.json()
+          if (!j || j.code !== 200) throw new Error(j?.message || '操作失败')
+          const d = j.data
+          msg($('unbind-msg'), '设备解绑成功', 'ok')
+          $('unbind-info').innerHTML = `
+            <div><span class="lbl">激活码</span><span class="val">${esc(d.keyValue)}</span></div>
+            <div><span class="lbl">结果</span><span class="val s-active">${esc(d.message)}</span></div>`
+          $('unbind-info').style.display = 'block'
+        } catch (e) {
+          msg($('unbind-msg'), e.message || String(e), 'err')
+        } finally {
+          $('unbind-btn').disabled = false; $('unbind-btn').textContent = '确认解绑'
+        }
+      })
+    </script>
+  </body>
+</html>

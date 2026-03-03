@@ -1,0 +1,147 @@
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: tecbinai-backend
+  
+  # 数据源配置 - 253 上海服务器 MySQL 8.0 (端口 3310)
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${DB_URL:jdbc:mysql://106.15.198.253:3310/tecbinai?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&autoReconnect=true&connectTimeout=60000&socketTimeout=60000}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    # HikariCP 连接池配置
+    hikari:
+      minimum-idle: 2
+      maximum-pool-size: 10
+      idle-timeout: 30000
+      pool-name: TecbinaiHikariCP
+      max-lifetime: 1800000
+      connection-timeout: 60000
+      initialization-fail-timeout: -1
+  
+  # SQL 初始化配置 - 禁用自动初始化
+  sql:
+    init:
+      mode: never
+  
+  # Multipart 文件上传配置
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+  # Jackson 配置
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    serialization:
+      write-dates-as-timestamps: false
+
+# ClawdSkillsProxy 配置（替代原 Gitee 直连）
+skills-proxy:
+  base-url: http://106.15.198.253
+  token: ${SKILLS_PROXY_TOKEN:}
+  # 同步间隔（秒），默认 1 小时
+  sync-interval: 3600
+  # 批量下载每批数量（最大500）
+  batch-size: 200
+
+# Gitee 仓库配置（已废弃，保留备用）
+# gitee:
+#   api-base: https://gitee.com/api/v5
+#   owner: tecbinai
+#   repo: skills
+#   branch: master
+#   access-token: ${GITEE_ACCESS_TOKEN:}
+#   sync-interval: 3600
+
+# MyBatis Plus 配置
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  type-aliases-package: com.tecbinai.entity
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# JWT 配置
+jwt:
+  secret: ${JWT_SECRET:tecbinai-secret-key-please-change-in-production-2026}
+  expiration: 86400000  # 24 小时 (毫秒)，生产环境建议配合 Refresh Token 机制
+
+# 管理员配置
+admin:
+  # 正式秘钥生成的密钥
+  secret: ${ADMIN_SECRET:clawd112233}
+  # 其他运维操作的密钥（测试秘钥、封禁、解绑）
+  ops-secret: ${ADMIN_OPS_SECRET:clawd123123}
+
+# 站点配置
+site:
+  # 下载链接配置
+  download:
+    # ClawdbotCN 安装包下载地址（阿里云盘分享链接）
+    clawbotcn: ${DOWNLOAD_URL:https://www.alipan.com/s/xxxxx}
+  # 购买链接
+  purchase:
+    xianyu: ${PURCHASE_URL:https://market.m.taobao.com/app/idleFish-F2e/IdleFishWeexPersonalPage/PersonalHome?userid=xxxxx}
+    # 是否启用购买链接（在 /verify 响应中返回给试用用户）
+    enabled: true
+
+# 二维码管理配置
+qrcode:
+  # 二维码图片存放根目录（下面包含 official/ 和 test/ 子目录）
+  base-path: ${QRCODE_BASE_PATH:/data/qrcodes}
+  # 内存缓存 TTL（秒），默认5分钟
+  cache-ttl-seconds: 300
+
+# License 配置
+license:
+  admin-key: ${LICENSE_ADMIN_KEY:}
+  hmac-secret: ${LICENSE_HMAC_SECRET:}
+  rsa:
+    # v1 私钥（Base64 编码的 PKCS#8 格式），兼容老客户端
+    private-key: ${LICENSE_RSA_PRIVATE_KEY:}
+    # v2 私钥（可选），配置后响应会同时返回 signatureV2 字段
+    private-key-v2: ${LICENSE_RSA_PRIVATE_KEY_V2:}
+
+# Skill 内容密钥派生配置
+skill:
+  # 服务端主密钥（256-bit hex，64字符）
+  # 生成命令：openssl rand -hex 32
+  # 必须通过环境变量注入，不得写入代码或提交 git
+  # 警告：一旦投入生产不可更换，否则所有已加密 .md.enc 文件将无法解密
+  master-key: ${SKILL_MASTER_KEY:}
+
+# 热更新管理配置
+update:
+  admin-token: ${UPDATE_ADMIN_TOKEN:tecbinai_update_admin_2026}
+
+# CORS 配置
+cors:
+  allow-localhost: ${CORS_ALLOW_LOCALHOST:false}
+
+# 模型能力卡片配置
+capability-cards:
+  admin-token: ${CAPABILITY_CARDS_ADMIN_TOKEN:tecbinai_capcards_admin_2026}
+
+# 日志上报配置
+log-report:
+  storage-path: ${LOG_REPORT_STORAGE_PATH:/data/log-reports}
+  admin:
+    token: ${LOG_REPORT_ADMIN_TOKEN:test-token-for-dev-20260222}
+
+# 日志配置
+logging:
+  level:
+    com.tecbinai: debug
+    org.springframework.security: info

@@ -1,0 +1,254 @@
+{
+  "version": "1.0.1",
+  "description": "GitHub Release binary sync config - Updated with actual asset patterns",
+  "sync_interval_hours": 1,
+  "max_versions_to_keep": 3,
+  "storage_path": "/data/binaries",
+  "tools": [
+    {
+      "name": "ordercli",
+      "repo": "steipete/ordercli",
+      "description": "Order management CLI tool",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "arm64",
+          "asset_pattern": "darwin_arm64.tar.gz",
+          "binary_name": "ordercli"
+        },
+        {
+          "os": "darwin",
+          "arch": "amd64",
+          "asset_pattern": "darwin_amd64.tar.gz",
+          "binary_name": "ordercli"
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "asset_pattern": "linux_amd64.tar.gz",
+          "binary_name": "ordercli"
+        },
+        {
+          "os": "linux",
+          "arch": "arm64",
+          "asset_pattern": "linux_arm64.tar.gz",
+          "binary_name": "ordercli"
+        },
+        {
+          "os": "windows",
+          "arch": "amd64",
+          "asset_pattern": "windows_amd64.zip",
+          "binary_name": "ordercli.exe"
+        }
+      ]
+    },
+    {
+      "name": "peekaboo",
+      "repo": "steipete/peekaboo",
+      "description": "Screen monitoring tool for macOS",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "peekaboo-macos-universal.tar.gz",
+          "binary_name": "peekaboo"
+        }
+      ]
+    },
+    {
+      "name": "remindctl",
+      "repo": "steipete/remindctl",
+      "description": "Reminders control CLI for macOS",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "remindctl-macos.zip",
+          "binary_name": "remindctl"
+        }
+      ]
+    },
+    {
+      "name": "memo",
+      "repo": "antoniorodr/memo",
+      "description": "Memo/Notes CLI for macOS",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "memo-.*.tar.gz",
+          "binary_name": "memo"
+        }
+      ]
+    },
+    {
+      "name": "imsg",
+      "repo": "steipete/imsg",
+      "description": "iMessage CLI for macOS",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "imsg-macos.zip",
+          "binary_name": "imsg"
+        }
+      ]
+    },
+    {
+      "name": "camsnap",
+      "repo": "steipete/camsnap",
+      "description": "Camera snapshot CLI",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "arm64",
+          "asset_pattern": "darwin_arm64.tar.gz",
+          "binary_name": "camsnap"
+        },
+        {
+          "os": "darwin",
+          "arch": "amd64",
+          "asset_pattern": "darwin_amd64.tar.gz",
+          "binary_name": "camsnap"
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "asset_pattern": "linux_amd64.tar.gz",
+          "binary_name": "camsnap"
+        },
+        {
+          "os": "windows",
+          "arch": "amd64",
+          "asset_pattern": "windows_amd64.zip",
+          "binary_name": "camsnap.exe"
+        }
+      ]
+    },
+    {
+      "name": "wacli",
+      "repo": "steipete/wacli",
+      "description": "WhatsApp CLI tool",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "wacli-macos-universal.tar.gz",
+          "binary_name": "wacli"
+        }
+      ]
+    },
+    {
+      "name": "sag",
+      "repo": "steipete/sag",
+      "description": "Smart agent CLI",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "universal",
+          "asset_pattern": "darwin_universal.tar.gz",
+          "binary_name": "sag"
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "asset_pattern": "linux_amd64.tar.gz",
+          "binary_name": "sag"
+        },
+        {
+          "os": "windows",
+          "arch": "amd64",
+          "asset_pattern": "windows_amd64.zip",
+          "binary_name": "sag.exe"
+        }
+      ]
+    },
+    {
+      "name": "gog",
+      "repo": "steipete/gogcli",
+      "description": "GOG game platform CLI",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "arm64",
+          "asset_pattern": "darwin_arm64.tar.gz",
+          "binary_name": "gogcli"
+        },
+        {
+          "os": "darwin",
+          "arch": "amd64",
+          "asset_pattern": "darwin_amd64.tar.gz",
+          "binary_name": "gogcli"
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "asset_pattern": "linux_amd64.tar.gz",
+          "binary_name": "gogcli"
+        },
+        {
+          "os": "windows",
+          "arch": "amd64",
+          "asset_pattern": "windows_amd64.zip",
+          "binary_name": "gogcli.exe"
+        }
+      ]
+    },
+    {
+      "name": "spogo",
+      "repo": "steipete/spogo",
+      "description": "Spotify CLI tool",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "arm64",
+          "asset_pattern": "darwin_arm64.tar.gz",
+          "binary_name": "spogo"
+        },
+        {
+          "os": "darwin",
+          "arch": "amd64",
+          "asset_pattern": "darwin_amd64.tar.gz",
+          "binary_name": "spogo"
+        },
+        {
+          "os": "linux",
+          "arch": "amd64",
+          "asset_pattern": "linux_amd64.tar.gz",
+          "binary_name": "spogo"
+        },
+        {
+          "os": "windows",
+          "arch": "amd64",
+          "asset_pattern": "windows_amd64.zip",
+          "binary_name": "spogo.exe"
+        }
+      ]
+    },
+    {
+      "name": "summarize",
+      "repo": "steipete/summarize",
+      "description": "Text summarization CLI",
+      "platforms": [
+        {
+          "os": "darwin",
+          "arch": "arm64",
+          "asset_pattern": "summarize-macos-arm64",
+          "binary_name": "summarize"
+        }
+      ]
+    }
+  ],
+  "disabled_tools": [
+    {
+      "name": "gifgrep",
+      "repo": "steipete/gifgrep",
+      "reason": "No release assets available"
+    },
+    {
+      "name": "songsee",
+      "repo": "steipete/songsee",
+      "reason": "No release assets available"
+    }
+  ]
+}
