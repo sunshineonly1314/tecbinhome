@@ -75,15 +75,15 @@ mybatis-plus:
 
 # JWT 配置
 jwt:
-  secret: ${JWT_SECRET:tecbinai-secret-key-please-change-in-production-2026}
+  secret: ${JWT_SECRET:replace-this-jwt-secret-with-a-secure-256bit-key-in-production}
   expiration: 86400000  # 24 小时 (毫秒)，生产环境建议配合 Refresh Token 机制
 
 # 管理员配置
 admin:
   # 正式秘钥生成的密钥
-  secret: ${ADMIN_SECRET:clawd112233}
+  secret: ${ADMIN_SECRET:}
   # 其他运维操作的密钥（测试秘钥、封禁、解绑）
-  ops-secret: ${ADMIN_OPS_SECRET:clawd123123}
+  ops-secret: ${ADMIN_OPS_SECRET:}
 
 # 站点配置
 site:
@@ -124,7 +124,7 @@ skill:
 
 # 热更新管理配置
 update:
-  admin-token: ${UPDATE_ADMIN_TOKEN:tecbinai_update_admin_2026}
+  admin-token: ${UPDATE_ADMIN_TOKEN:}
 
 # CORS 配置
 cors:
@@ -132,13 +132,13 @@ cors:
 
 # 模型能力卡片配置
 capability-cards:
-  admin-token: ${CAPABILITY_CARDS_ADMIN_TOKEN:tecbinai_capcards_admin_2026}
+  admin-token: ${CAPABILITY_CARDS_ADMIN_TOKEN:}
 
 # 日志上报配置
 log-report:
   storage-path: ${LOG_REPORT_STORAGE_PATH:/data/log-reports}
   admin:
-    token: ${LOG_REPORT_ADMIN_TOKEN:test-token-for-dev-20260222}
+    token: ${LOG_REPORT_ADMIN_TOKEN:}
 
 # 日志配置
 logging:

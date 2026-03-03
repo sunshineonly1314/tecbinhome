@@ -34,10 +34,10 @@ public class AdminController {
     private final VerificationKeyService keyService;
     private final DeviceStatsService deviceStatsService;
     
-    @Value("${admin.secret:clawd112233}")
+    @Value("${admin.secret:}")
     private String adminSecret;
 
-    @Value("${admin.ops-secret:clawd123123}")
+    @Value("${admin.ops-secret:}")
     private String opsSecret;
     
     private static final String ADMIN_USERNAME = "admin";

@@ -26,6 +26,24 @@ mybatis-plus:
   configuration:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
+# 测试环境密钥（仅用于 H2 单元测试，非生产密钥）
+jwt:
+  secret: h2-test-only-jwt-secret-key-not-for-production-use-256bit
+
+admin:
+  secret: h2-test-admin-secret
+  ops-secret: h2-test-ops-secret
+
+update:
+  admin-token: h2-test-update-token
+
+capability-cards:
+  admin-token: h2-test-capcards-token
+
+log-report:
+  admin:
+    token: h2-test-log-report-token
+
 logging:
   level:
     com.tecbinai: debug

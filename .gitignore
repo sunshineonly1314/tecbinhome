@@ -50,8 +50,120 @@ test_d6fb_response.txt
 keys_*.txt
 test_keys.txt
 test_keys_generated.txt
+*_result.txt
+*_response.txt
+backend/test_output.txt
 
 # 测试截图和临时输出
 test_screenshots/
-backend/test_output.txt
+
+# ===== 以下为一次性脚本和部署工具，不提交到远程仓库 =====
+
+# 根目录临时/一次性脚本
+temp_*.py
+check_key_*.py
+check_sync.py
+clean_all_*.py
+cleanup_old_*.py
+clear_keys.py
+create_yaoge_*.py
+gen_clawd_*.py
+generate_clawd_*.sql
+generate_fan_*.sql
+generate_real_*.sql
+generate_single_*.py
+generate_keys.py
+import_skills.py
+query_devices.py
+query_multi_*.py
+server_check.py
+simple_test.py
+test_api.py
+test_automation.py
+test_design.py
+test_device_limit.py
+test_support_api*.py
+test_user_device_api.py
+init_db.py
+
+# 部署脚本（含服务器凭据，绝不能提交）
+deploy-now.bat
+deploy.ps1
+quick_deploy.ps1
+deploy_*.py
+restart_server.py
+upload_release.py
+
+# scripts/ 目录中的运维和调试脚本
+scripts/check_*.py
+scripts/check_*.sh
+scripts/clean_*.py
+scripts/config_*.py
+scripts/create_*.py
+scripts/debug_*.py
+scripts/deploy_*.py
+scripts/diagnose_*.py
+scripts/do_*.py
+scripts/execute_*.py
+scripts/final_test.py
+scripts/find_*.py
+scripts/fix_*.py
+scripts/force_*.py
+scripts/generate_*.js
+scripts/get_*.py
+scripts/heartbeat_*.py
+scripts/migrate_*.py
+scripts/query_*.py
+scripts/quick_*.py
+scripts/reset_*.py
+scripts/restart_*.py
+scripts/revoke_*.py
+scripts/simple_*.py
+scripts/smoke_*.py
+scripts/stat_*.py
+scripts/systemd_*.py
+scripts/test_*.py
+scripts/test_*.js
+scripts/unbind_*.py
+scripts/update_*.py
+scripts/verify_*.py
+scripts/add_*.py
 scripts/feedback_result.txt
+
+# security/ 目录（含服务器加固脚本和审计报告）
+security/
+
+# server-files/ 目录（服务器配置）
+server-files/
+
+# 内部规划文档
+plan.md
+prd.md
+quick_migration_plan.md
+design-drafts.html
+TOOLS_SETUP.md
+fengjin/
+
+# 根目录多余的 package 文件（前端已有自己的）
+/package.json
+/package-lock.json
+
+# capability-cards 一次性脚本和工具
+capability-cards/check_*.py
+capability-cards/copy_*.py
+capability-cards/deploy_*.py
+capability-cards/fix_*.py
+capability-cards/sync_*.py
+capability-cards/test_*.py
+capability-cards/verify_*.py
+capability-cards/generate_*.py
+capability-cards/manual-*.json
+
+# binaries-sync 一次性脚本
+binaries-sync/check_*.py
+binaries-sync/check_*.sh
+binaries-sync/deploy_*.py
+binaries-sync/fix_*.py
+
+# tests/ 目录（Python 端测试，非 Java 测试）
+tests/

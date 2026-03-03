@@ -33,7 +33,7 @@ public class LogReportController {
 
     private final LogReportService logReportService;
 
-    @Value("${log-report.admin.token:test-token-for-dev-20260222}")
+    @Value("${log-report.admin.token:}")
     private String adminToken;
 
     // ======================== 用户端 API ========================

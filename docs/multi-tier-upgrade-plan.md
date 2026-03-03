@@ -1,6 +1,6 @@
 # TecbinAI 多版本产品体系 & 激活码升级方案
 
-> 版本：v2.0 | 日期：2026-03-03 | 状态：客户端已评审，待最终对齐
+> 版本：v3.0 | 日期：2026-03-03 | 状态：前后端接口约定已对齐，可进入开发
 
 ---
 
@@ -361,18 +361,17 @@ private boolean isMultiTierClient(String appVersion) {
 
 客户端代码更简洁，不用判断 `undefined`。
 
-### ~~分歧7：feature code 映射~~  ⚠️ 需进一步对齐
+### ~~分歧7：feature code 映射~~  ✅ 已解决
 
 **问题**：方案文档中的 feature code（`basic_chat`、`advanced_skills`）与客户端现有的（`agent-team`、`orchestrator`、`memory-core`）不一致。
 
-**现状**：
-- 服务端 `BASIC_FEATURES` 当前是 `["basic_chat", "basic_skills", "history_7days"]`
-- 客户端 `hasLicenseFeature()` 检查的是 `agent-team`、`orchestrator`、`memory-core`
+**结论：方案A — 两套并存。**
 
-**待定方案**：
-- 方案A：服务端 features 列表同时包含两套 code（老的 + 新的），兼容现有检查
-- 方案B：统一为一套新的 feature code 命名规范，客户端一次性迁移
-- **需要双方进一步对齐具体的 feature code 清单**
+- 服务端 features 数组同时返回两套 code
+- 老 code（`agent-team` 等）保证老客户端兼容
+- 新 code（`advanced_skills` 等）供新客户端功能门控 UI 使用
+- tier_config 表中两套 code 都配置
+- 客户端零迁移，无 breaking change
 
 ---
 
@@ -599,18 +598,67 @@ POST /api/v1/license/admin/generate
 
 ---
 
-## 十一、仍需对齐的遗留项
+## 十一、接口约定最终确认（v3.0 对齐结果）
 
-### 遗留1：feature code 统一映射表 ⚠️
+### 11.1 七项接口约定确认
 
-服务端现有 code：`basic_chat`、`basic_skills`、`history_7days`
-客户端现有 code：`agent-team`、`orchestrator`、`memory-core`
+| # | 事项 | 结论 | 状态 |
+|---|------|------|------|
+| 1 | /upgrade 请求路径 | `POST /api/v1/license/upgrade`，与 /verify 同级，sendRequest 多 URL 降级 | ✅ 确认 |
+| 2 | /upgrade 请求体 | `{ currentKey, upgradeKey, deviceId, timestamp, nonce, sign, signVersion }` | ✅ 确认 |
+| 3 | /upgrade 成功响应 | license 为完整 LicenseInfo（含 addons、features、upgradeAvailable） | ✅ 确认 |
+| 4 | /upgrade 失败响应 | 失败时**不返回 license 字段**，客户端仅 success=true 时读取 license 是正确的 | ✅ 确认 |
+| 5 | upgradeAvailable | verify 响应的 license 对象内直接包含，不需要单独接口 | ✅ 确认 |
+| 6 | 心跳刷新 addons | **当前不返回**，客户端心跳缓存 addons 固定 [] 即可，后续按需扩展 | ✅ 确认 |
+| 7 | appVersion 传参 | 字段名 `appVersion`，值格式 `"1.7.0"`，服务端 `isMultiTierClient()` 判断 | ✅ 确认 |
 
-两套 code 命名不一致，需要双方拉齐一份最终的 feature code 清单，明确：
-- 每个 feature code 的含义
-- 哪些属于 basic、哪些属于 pro
-- 哪些属于扩展包
-- 老 code 的迁移/兼容策略
+### 11.2 Feature Code 方案：两套并存 ✅ 已确认
+
+服务端 features 数组同时返回两套 code：
+
+```
+basic 版 features:
+["basic_chat", "basic_skills", "history_7days",
+ "agent-team", "orchestrator", "memory-core"]
+
+pro 版 features:
+["basic_chat", "basic_skills", "agent-team", "orchestrator", "memory-core",
+ "advanced_skills", "history_unlimited", "priority_response", "advanced_model"]
+```
+
+- 老 code（agent-team 等）：保证老客户端 hasLicenseFeature() 继续工作
+- 新 code（advanced_skills 等）：新客户端功能门控 UI 使用
+- tier_config 表中两套 code 都配置
+- 客户端零迁移，无 breaking change
+
+### 11.3 心跳与 addons 的补充说明
+
+心跳响应（HeartbeatResponse）现有字段：
+```
+valid, daysRemaining, serverTime, revoked, tierLimit,
+sessionSalt, saltExpiresAt, signature, signatureV2
+```
+
+不含 features / addons。原因：
+- addons 变化频率极低（仅用户主动激活扩展包时变化）
+- 激活扩展包后客户端会立即重新 verify 获取最新 addons
+- 如果后续需要"管理员后台给用户加扩展包"场景，再扩展心跳
+
+### 11.4 客户端已完成的改动清单
+
+| 模块 | 状态 |
+|------|------|
+| tier 联合类型统一为 `"basic" \| "pro" \| "test" \| "trial"` | ✅ 已完成 |
+| LicenseInfo 新增 addons / upgradeAvailable 字段 | ✅ 已完成 |
+| LicenseUpgradeErrorCode 枚举（2001-2005） | ✅ 已完成 |
+| upgradeLicense() 函数（复用签名逻辑） | ✅ 已完成 |
+| 前缀路由（clawd/clpro → verify, upg/skill → upgrade） | ✅ 已完成 |
+| Gateway license.upgrade handler | ✅ 已完成 |
+| 升级成功/失败弹窗 | ✅ 已完成 |
+| "我的授权"侧栏卡片 | ✅ 已完成 |
+| 功能门控组件（renderFeatureGate / hasFeature） | ✅ 已完成 |
+| 离线缓存兼容（addons + HMAC 防篡改） | ✅ 已完成 |
+| tsc --noEmit 类型检查 | ✅ 通过 |
 
 ---
 
@@ -620,6 +668,5 @@ POST /api/v1/license/admin/generate
 |------|------|------|
 | 老客户端崩溃 | 低 | verify 只追加字段，不改不删；升级码走友好提示 |
 | status ENUM 修改锁表 | 中 | 选择低峰期执行，或改用 VARCHAR |
-| 客户端缓存导致升级后功能未刷新 | 中 | 升级成功后客户端必须重新调 verify 刷新权限 |
+| 客户端缓存导致升级后功能未刷新 | 中 | 客户端已实现升级后重新 verify 刷新 |
 | 老客户端用户买了扩展包却看不到 | 低 | 通过 forceUpdate 通知推更新；购买页面说明需要最新客户端 |
-| feature code 不一致导致门控失效 | 中 | 必须先对齐 feature code 清单再开发 |

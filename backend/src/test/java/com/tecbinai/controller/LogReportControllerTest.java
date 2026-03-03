@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class LogReportControllerTest {
 
     private static final String UA = "OpenClawCN-Gateway/1.0";
-    private static final String ADMIN_TOKEN = "test-token-for-dev-20260222";
+    private static final String ADMIN_TOKEN = "h2-test-log-report-token";
     private static final ZoneId CST = ZoneId.of("Asia/Shanghai");
 
     @Autowired

@@ -32,7 +32,7 @@ public class UpdateAdminController {
     @Value("${license.admin-key:}")
     private String adminKey;
 
-    @Value("${update.admin-token:tecbinai_update_admin_2026}")
+    @Value("${update.admin-token:}")
     private String adminToken;
 
     // ==================== CI/CD 发布接口 ====================

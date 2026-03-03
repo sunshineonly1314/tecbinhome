@@ -44,10 +44,10 @@ public class TecbinaiApplication {
                 return;
             }
             List<String> issues = new ArrayList<>();
-            if (jwtSecret.isEmpty() || jwtSecret.contains("please-change")) {
+            if (jwtSecret.isEmpty() || jwtSecret.contains("replace-this")) {
                 issues.add("JWT_SECRET");
             }
-            if (adminSecret.isEmpty() || "clawd112233".equals(adminSecret)) {
+            if (adminSecret.isEmpty()) {
                 issues.add("ADMIN_SECRET");
             }
             if (licenseAdminKey.isEmpty()) {

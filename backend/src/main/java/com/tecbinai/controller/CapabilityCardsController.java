@@ -30,7 +30,7 @@ public class CapabilityCardsController {
 
     private final CapabilityCardsService capabilityCardsService;
 
-    @Value("${capability-cards.admin-token:tecbinai_capcards_admin_2026}")
+    @Value("${capability-cards.admin-token:}")
     private String adminToken;
 
     /**
