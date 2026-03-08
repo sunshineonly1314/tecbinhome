@@ -67,10 +67,12 @@ public class SecurityConfig {
                 // Admin 运营工具箱（keygen 页面）：使用 X-Admin-Secret 自行鉴权，无需 JWT
                 .antMatchers("/admin/web-generate-clawd-keys").permitAll()
                 .antMatchers("/admin/web-generate-pro-keys").permitAll()
+                .antMatchers("/admin/web-generate-team-keys").permitAll()
                 .antMatchers("/admin/web-generate-test-keys").permitAll()
                 .antMatchers("/admin/generate-keys").permitAll()
                 .antMatchers("/admin/revoke-key").permitAll()
                 .antMatchers("/admin/reset-device").permitAll()
+                .antMatchers("/admin/channels").permitAll()
                 // CI/CD 发布保留 permitAll（使用 Bearer Token 而非 JWT）
                 .antMatchers("/admin/api/v1/update/publish").permitAll()
 

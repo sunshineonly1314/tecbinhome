@@ -181,6 +181,13 @@ public class VerificationKeyService {
     }
 
     /**
+     * 生成团队版授权码（clteam，1年有效期）
+     */
+    public VerificationKey generateTeamKey(Long userId, String purchaseOrderId) {
+        return generateKeyWithType(userId, purchaseOrderId, CLAWD_KEY_VALID_DAYS, "clteam");
+    }
+
+    /**
      * 生成指定类型的授权码
      */
     private VerificationKey generateKeyWithType(Long userId, String purchaseOrderId, int validDays, String keyPrefix) {
@@ -201,6 +208,8 @@ public class VerificationKeyService {
         // 根据前缀确定 tier
         if ("clpro".equals(keyPrefix)) {
             key.setTier("pro");
+        } else if ("clteam".equals(keyPrefix)) {
+            key.setTier("team");
         } else if ("test".equals(keyPrefix)) {
             key.setTier("test");
         } else if ("trial".equals(keyPrefix)) {
@@ -212,7 +221,7 @@ public class VerificationKeyService {
         keyMapper.insert(key);
         return key;
     }
-    
+
     /**
      * 批量生成预置卡密（不绑定用户）
      * @param count 生成数量
@@ -233,6 +242,13 @@ public class VerificationKeyService {
      * @return 生成的卡密列表
      */
     public List<VerificationKey> batchGenerateKeys(int count, String keyPrefix, String batchId, LocalDateTime expiresAt) {
+        return batchGenerateKeys(count, keyPrefix, batchId, expiresAt, null);
+    }
+
+    /**
+     * 批量生成预置卡密（不绑定用户），支持指定有效期和渠道
+     */
+    public List<VerificationKey> batchGenerateKeys(int count, String keyPrefix, String batchId, LocalDateTime expiresAt, String channel) {
         List<VerificationKey> keys = new java.util.ArrayList<>();
         LocalDateTime now = LocalDateTime.now();
 
@@ -248,10 +264,13 @@ public class VerificationKeyService {
             key.setMaxUseCount(999);
             key.setDeviceLimit(DEFAULT_DEVICE_LIMIT);
             key.setKeyType("license");
+            key.setChannel(channel);
 
             // 根据前缀确定 tier
             if ("clpro".equals(keyPrefix)) {
                 key.setTier("pro");
+            } else if ("clteam".equals(keyPrefix)) {
+                key.setTier("team");
             } else if ("test".equals(keyPrefix)) {
                 key.setTier("test");
             } else if ("trial".equals(keyPrefix)) {
@@ -519,7 +538,11 @@ public class VerificationKeyService {
      * 额度统计通过 purchaseOrderId 前缀 "WEBGEN-YYYYMMDD-" 来区分本接口生成的卡密，避免影响其他生成来源。
      */
     public List<VerificationKey> webGenerateClawdKeys(int batchSize, int dailyLimit) {
-        return webGenerateKeysInternal(batchSize, dailyLimit, "WEBGEN", "clawd");
+        return webGenerateClawdKeys(batchSize, dailyLimit, null);
+    }
+
+    public List<VerificationKey> webGenerateClawdKeys(int batchSize, int dailyLimit, String channel) {
+        return webGenerateKeysInternal(batchSize, dailyLimit, "WEBGEN", "clawd", 0, channel);
     }
 
     /**
@@ -529,21 +552,29 @@ public class VerificationKeyService {
      * - 测试卡密在生成时就设置过期时间（从生成时刻开始算 validDays 天）
      */
     public List<VerificationKey> webGenerateTestKeys(int batchSize, int dailyLimit, int validDays) {
-        return webGenerateKeysInternal(batchSize, dailyLimit, "TESTGEN", "test", validDays);
+        return webGenerateKeysInternal(batchSize, dailyLimit, "TESTGEN", "test", validDays, null);
     }
 
     /**
      * 浏览器访问专用：批量生成 clpro 高级版卡密
      */
     public List<VerificationKey> webGenerateProKeys(int batchSize, int dailyLimit) {
-        return webGenerateKeysInternal(batchSize, dailyLimit, "PROGEN", "clpro");
+        return webGenerateProKeys(batchSize, dailyLimit, null);
+    }
+
+    public List<VerificationKey> webGenerateProKeys(int batchSize, int dailyLimit, String channel) {
+        return webGenerateKeysInternal(batchSize, dailyLimit, "PROGEN", "clpro", 0, channel);
     }
 
     /**
-     * 通用的 web 端卡密生成逻辑（正式秘钥，expiresAt 由首次激活时设置）
+     * 浏览器访问专用：批量生成 clteam 团队版卡密
      */
-    private List<VerificationKey> webGenerateKeysInternal(int batchSize, int dailyLimit, String prefix, String keyType) {
-        return webGenerateKeysInternal(batchSize, dailyLimit, prefix, keyType, 0);
+    public List<VerificationKey> webGenerateTeamKeys(int batchSize, int dailyLimit) {
+        return webGenerateTeamKeys(batchSize, dailyLimit, null);
+    }
+
+    public List<VerificationKey> webGenerateTeamKeys(int batchSize, int dailyLimit, String channel) {
+        return webGenerateKeysInternal(batchSize, dailyLimit, "TEAMGEN", "clteam", 0, channel);
     }
 
     /**
@@ -553,8 +584,9 @@ public class VerificationKeyService {
      * @param prefix purchaseOrderId 日期前缀（用于额度统计，如 WEBGEN / TESTGEN）
      * @param keyType 激活码类型（clawd / test）
      * @param validDays 有效期天数（>0 时在生成时就设置过期时间，0 表示首次激活时再设置）
+     * @param channel 渠道标识
      */
-    private List<VerificationKey> webGenerateKeysInternal(int batchSize, int dailyLimit, String prefix, String keyType, int validDays) {
+    private List<VerificationKey> webGenerateKeysInternal(int batchSize, int dailyLimit, String prefix, String keyType, int validDays, String channel) {
         ZoneId zoneId = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zoneId);
         String yyyymmdd = today.format(DateTimeFormatter.BASIC_ISO_DATE);
@@ -562,6 +594,9 @@ public class VerificationKeyService {
 
         LocalDateTime dayStart = today.atStartOfDay();
         LocalDateTime dayEnd = dayStart.plusDays(1);
+
+        // 规范化 channel：空字符串当作 null
+        String normalizedChannel = (channel != null && !channel.trim().isEmpty()) ? channel.trim() : null;
 
         synchronized (webGenerateLock) {
             LambdaQueryWrapper<VerificationKey> countWrapper = new LambdaQueryWrapper<>();
@@ -577,7 +612,22 @@ public class VerificationKeyService {
 
             String batchId = dayPrefix + System.currentTimeMillis();
             LocalDateTime expiresAt = validDays > 0 ? LocalDateTime.now().plusDays(validDays) : null;
-            return batchGenerateKeys(batchSize, keyType, batchId, expiresAt);
+            return batchGenerateKeys(batchSize, keyType, batchId, expiresAt, normalizedChannel);
         }
+    }
+
+    /**
+     * 查询所有已使用过的渠道（去重，排除 null）
+     */
+    public List<String> listDistinctChannels() {
+        LambdaQueryWrapper<VerificationKey> wrapper = new LambdaQueryWrapper<>();
+        wrapper.isNotNull(VerificationKey::getChannel)
+                .select(VerificationKey::getChannel)
+                .groupBy(VerificationKey::getChannel)
+                .orderByAsc(VerificationKey::getChannel);
+        return keyMapper.selectList(wrapper).stream()
+                .map(VerificationKey::getChannel)
+                .distinct()
+                .collect(java.util.stream.Collectors.toList());
     }
 }

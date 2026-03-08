@@ -49,6 +49,9 @@ public class AdminController {
     // clpro 高级版秘钥：每次 10 个，每日 50 个
     private static final int PROGEN_BATCH_SIZE = 10;
     private static final int PROGEN_DAILY_LIMIT = 50;
+    // clteam 团队版秘钥：每次 10 个，每日 50 个
+    private static final int TEAMGEN_BATCH_SIZE = 10;
+    private static final int TEAMGEN_DAILY_LIMIT = 50;
     // test 测试秘钥：每次最多 10 个，每日 20 个
     private static final int TESTGEN_MAX_BATCH = 10;
     private static final int TESTGEN_DAILY_LIMIT = 20;
@@ -187,7 +190,8 @@ public class AdminController {
     @GetMapping("/web-generate-clawd-keys")
     public Result<?> webGenerateClawdKeys(
             @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
-            @RequestParam(required = false) String adminSecret) {
+            @RequestParam(required = false) String adminSecret,
+            @RequestParam(required = false) String channel) {
         // 优先使用 header（更安全，不会出现在 URL / access log / referer 中）
         String secret = headerSecret != null ? headerSecret : adminSecret;
         if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
@@ -196,7 +200,7 @@ public class AdminController {
         }
 
         try {
-            List<VerificationKey> keys = keyService.webGenerateClawdKeys(KEYGEN_BATCH_SIZE, KEYGEN_DAILY_LIMIT);
+            List<VerificationKey> keys = keyService.webGenerateClawdKeys(KEYGEN_BATCH_SIZE, KEYGEN_DAILY_LIMIT, channel);
 
             List<String> keyValues = keys.stream()
                     .map(VerificationKey::getKeyValue)
@@ -206,7 +210,7 @@ public class AdminController {
             result.put("keys", keyValues);
             result.put("count", keyValues.size());
 
-            log.info("Generated {} clawd keys via web interface", keyValues.size());
+            log.info("Generated {} clawd keys via web interface (channel={})", keyValues.size(), channel);
             return Result.success(result);
         } catch (IllegalStateException e) {
             log.warn("Web generate keys failed: {}", e.getMessage());
@@ -271,7 +275,8 @@ public class AdminController {
     @GetMapping("/web-generate-pro-keys")
     public Result<?> webGenerateProKeys(
             @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
-            @RequestParam(required = false) String adminSecret) {
+            @RequestParam(required = false) String adminSecret,
+            @RequestParam(required = false) String channel) {
         String secret = headerSecret != null ? headerSecret : adminSecret;
         if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
             log.warn("Invalid adminSecret attempt for pro-keygen");
@@ -279,7 +284,7 @@ public class AdminController {
         }
 
         try {
-            List<VerificationKey> keys = keyService.webGenerateProKeys(PROGEN_BATCH_SIZE, PROGEN_DAILY_LIMIT);
+            List<VerificationKey> keys = keyService.webGenerateProKeys(PROGEN_BATCH_SIZE, PROGEN_DAILY_LIMIT, channel);
 
             List<String> keyValues = keys.stream()
                     .map(VerificationKey::getKeyValue)
@@ -289,7 +294,7 @@ public class AdminController {
             result.put("keys", keyValues);
             result.put("count", keyValues.size());
 
-            log.info("Generated {} pro keys via web interface", keyValues.size());
+            log.info("Generated {} pro keys via web interface (channel={})", keyValues.size(), channel);
             return Result.success(result);
         } catch (IllegalStateException e) {
             log.warn("Web generate pro keys failed: {}", e.getMessage());
@@ -298,6 +303,57 @@ public class AdminController {
             log.error("Web generate pro keys error", e);
             return Result.fail("生成失败: " + e.getMessage());
         }
+    }
+
+    /**
+     * 生成 clteam 团队版秘钥
+     */
+    @GetMapping("/web-generate-team-keys")
+    public Result<?> webGenerateTeamKeys(
+            @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
+            @RequestParam(required = false) String adminSecret,
+            @RequestParam(required = false) String channel) {
+        String secret = headerSecret != null ? headerSecret : adminSecret;
+        if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
+            log.warn("Invalid adminSecret attempt for team-keygen");
+            return Result.fail("adminSecret 错误");
+        }
+
+        try {
+            List<VerificationKey> keys = keyService.webGenerateTeamKeys(TEAMGEN_BATCH_SIZE, TEAMGEN_DAILY_LIMIT, channel);
+
+            List<String> keyValues = keys.stream()
+                    .map(VerificationKey::getKeyValue)
+                    .collect(Collectors.toList());
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("keys", keyValues);
+            result.put("count", keyValues.size());
+
+            log.info("Generated {} team keys via web interface (channel={})", keyValues.size(), channel);
+            return Result.success(result);
+        } catch (IllegalStateException e) {
+            log.warn("Web generate team keys failed: {}", e.getMessage());
+            return Result.fail(e.getMessage());
+        } catch (Exception e) {
+            log.error("Web generate team keys error", e);
+            return Result.fail("生成失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 查询已有渠道列表（供 keygen 页面下拉选择）
+     */
+    @GetMapping("/channels")
+    public Result<?> listChannels(
+            @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
+            @RequestParam(required = false) String adminSecret) {
+        String secret = headerSecret != null ? headerSecret : adminSecret;
+        if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
+            return Result.fail("adminSecret 错误");
+        }
+        List<String> channels = keyService.listDistinctChannels();
+        return Result.success(channels);
     }
 
     /**
@@ -339,8 +395,8 @@ public class AdminController {
         }
 
         // 白名单校验
-        java.util.Set<String> validTiers = java.util.Set.of("basic", "pro");
-        java.util.Set<String> validPrefixes = java.util.Set.of("clawd", "clpro", "test", "trial");
+        java.util.Set<String> validTiers = java.util.Set.of("basic", "pro", "team");
+        java.util.Set<String> validPrefixes = java.util.Set.of("clawd", "clpro", "clteam", "test", "trial");
         java.util.Set<String> validAddonTypes = java.util.Set.of("skills_premium", "skills_s1", "skills_s2");
 
         try {

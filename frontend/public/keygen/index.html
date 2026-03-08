@@ -179,7 +179,22 @@
 
       <!-- ==================== Panel 1: clawd keygen ==================== -->
       <div class="panel active" id="panel-keygen">
-        <p class="desc">生成 <code>clawd-</code> 正式秘钥，每次 10 个，每日上限 100 个。有效期从用户首次激活开始算 365 天。<br/>使用独立密钥，与其他运维操作不同。</p>
+        <p class="desc">生成正式秘钥，每次 10 个。有效期从用户首次激活开始算 365 天。<br/>使用独立密钥，与其他运维操作不同。</p>
+        <div class="field">
+          <label>版本</label>
+          <div class="opt-group" id="tier-opts">
+            <div class="opt selected" data-val="basic">基础版</div>
+            <div class="opt" data-val="pro">高级版</div>
+            <div class="opt" data-val="team">团队版</div>
+          </div>
+        </div>
+        <div class="field">
+          <label>渠道</label>
+          <select id="channel-select" style="min-width:120px">
+            <option value="">不指定</option>
+          </select>
+          <input id="channel-input" type="text" placeholder="或手动输入新渠道" style="min-width:140px;max-width:200px" />
+        </div>
         <div class="field">
           <button id="gen" class="primary">生成 10 个</button>
           <button id="copy" disabled>复制全部</button>
@@ -338,7 +353,52 @@
       })
 
       // ==================== Panel 1: clawd keygen ====================
+      const getTier = setupOptGroup('tier-opts')
       let clawdKeys = []
+
+      const tierApi = {
+        basic: '/api/admin/web-generate-clawd-keys',
+        pro:   '/api/admin/web-generate-pro-keys',
+        team:  '/api/admin/web-generate-team-keys'
+      }
+      const tierLabel = { basic: '基础版', pro: '高级版', team: '团队版' }
+
+      // 渠道：手动输入优先于下拉选择
+      function getChannel() {
+        const input = ($('channel-input').value || '').trim()
+        if (input) return input
+        return $('channel-select').value || ''
+      }
+
+      // 选择下拉时清空手动输入，手动输入时取消下拉选择
+      $('channel-select').addEventListener('change', () => { $('channel-input').value = '' })
+      $('channel-input').addEventListener('input', () => { $('channel-select').value = '' })
+
+      // 加载已有渠道列表
+      async function loadChannels() {
+        const s = getSecret()
+        if (!s) return
+        try {
+          const r = await fetch('/api/admin/channels', { headers: { 'X-Admin-Secret': s } })
+          const j = await r.json()
+          if (j && j.code === 200 && Array.isArray(j.data)) {
+            const sel = $('channel-select')
+            // 保留第一个"不指定"选项
+            while (sel.options.length > 1) sel.remove(1)
+            j.data.forEach(ch => {
+              const opt = document.createElement('option')
+              opt.value = ch; opt.textContent = ch
+              sel.appendChild(opt)
+            })
+          }
+        } catch {}
+      }
+
+      // 输入密钥后、记住密钥后都刷新渠道列表
+      $('remember').addEventListener('click', () => setTimeout(loadChannels, 300))
+      $('s').addEventListener('change', () => setTimeout(loadChannels, 100))
+      // 页面加载时如果已有密钥则自动加载
+      setTimeout(loadChannels, 200)
 
       $('gen').addEventListener('click', async () => {
         msg($('gen-msg'), '', ''); clawdKeys = []
@@ -346,9 +406,15 @@
         const s = getSecret()
         if (!s) { msg($('gen-msg'), '请先输入 adminSecret', 'err'); return }
 
+        const tier = getTier() || 'basic'
+        const channel = getChannel()
+        let api = tierApi[tier]
+        if (channel) api += '?channel=' + encodeURIComponent(channel)
+        const label = tierLabel[tier]
+
         $('gen').disabled = true; $('gen').textContent = '生成中…'
         try {
-          const r = await fetch('/api/admin/web-generate-clawd-keys', {
+          const r = await fetch(api, {
             headers: { 'X-Admin-Secret': s }
           })
           const j = await r.json()
@@ -356,8 +422,11 @@
           clawdKeys = j.data.keys || []
           renderKeysGrouped($('gen-out'), clawdKeys, 5)
           $('copy').disabled = clawdKeys.length === 0
-          $('count').textContent = `已生成 ${clawdKeys.length} 个`
-          msg($('gen-msg'), `成功生成 ${clawdKeys.length} 个正式秘钥`, 'ok')
+          const chHint = channel ? ` [${channel}]` : ''
+          $('count').textContent = `已生成 ${clawdKeys.length} 个${chHint}`
+          msg($('gen-msg'), `成功生成 ${clawdKeys.length} 个${label}正式秘钥${chHint}`, 'ok')
+          // 生成成功后刷新渠道列表（可能新增了渠道）
+          if (channel) loadChannels()
         } catch (e) {
           msg($('gen-msg'), e.message || String(e), 'err')
         } finally {

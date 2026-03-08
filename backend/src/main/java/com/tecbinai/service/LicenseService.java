@@ -1360,6 +1360,8 @@ public class LicenseService {
             return "trial";
         } else if (keyValue.startsWith("clpro-")) {
             return "pro";
+        } else if (keyValue.startsWith("clteam-")) {
+            return "team";
         }
         return "basic";
     }
@@ -1383,6 +1385,7 @@ public class LicenseService {
             case "trial": return "试用版";
             case "basic": return "基础版";
             case "pro": return "高级版";
+            case "team": return "团队版";
             default: return "基础版";
         }
     }
