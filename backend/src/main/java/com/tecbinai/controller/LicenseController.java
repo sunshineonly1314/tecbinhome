@@ -4,6 +4,7 @@ import com.tecbinai.common.Result;
 import com.tecbinai.common.SecurityUtil;
 import com.tecbinai.dto.*;
 import com.tecbinai.entity.SystemNotification;
+import com.tecbinai.service.DeviceReportService;
 import com.tecbinai.service.LicenseRateLimitService;
 import com.tecbinai.service.LicenseService;
 import com.tecbinai.service.QrcodeService;
@@ -34,6 +35,7 @@ public class LicenseController {
     
     private final LicenseService licenseService;
     private final LicenseRateLimitService licenseRateLimitService;
+    private final DeviceReportService deviceReportService;
     private final QrcodeService qrcodeService;
     private final RsaSignUtil rsaSignUtil;
     
@@ -52,17 +54,7 @@ public class LicenseController {
                                                  HttpServletRequest httpRequest) {
         String clientIp = getClientIp(httpRequest);
 
-        // 0. Key 格式预校验（不查库，直接拒绝非法格式）
-        if (!licenseRateLimitService.isValidKeyFormat(request.getKey())) {
-            log.warn("License key 格式非法: ip={}, key={}", clientIp, maskKey(request.getKey()));
-            return Result.fail(400, "Invalid license key format");
-        }
-
-        // 1. 三维限流检查（IP + key + device）
-        if (licenseRateLimitService.isAnyBlocked(clientIp, request.getKey(), request.getDeviceId())) {
-            log.warn("License verify blocked: ip={}, key={}", clientIp, maskKey(request.getKey()));
-            return Result.fail(429, "请求过于频繁，请稍后再试");
-        }
+        // Open-source mode: client activation is not rejected by key format or rate-limit state.
 
         String deviceIdShort = request.getDeviceId() != null && request.getDeviceId().length() > 8
             ? request.getDeviceId().substring(0, 8) + "..." : request.getDeviceId();
@@ -204,8 +196,25 @@ public class LicenseController {
     }
     
     /**
+     * 设备上报（免费试用版统计）
+     * 客户端启动时上报一次，之后每4小时心跳上报
+     * 纯统计用途，无需签名验证
+     *
+     * POST /api/v1/license/device/report
+     */
+    @PostMapping("/device/report")
+    public Result<Void> deviceReport(@Valid @RequestBody DeviceReportRequest request) {
+        try {
+            deviceReportService.report(request);
+        } catch (Exception e) {
+            log.warn("设备上报处理异常: deviceId={}, error={}", request.getDeviceId(), e.getMessage());
+        }
+        return Result.success(null);
+    }
+
+    /**
      * 获取绑定设备列表（新版，POST + 签名验证）
-     * 
+     *
      * POST /api/v1/license/devices
      */
     @PostMapping("/devices")

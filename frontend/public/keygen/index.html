@@ -196,7 +196,11 @@
           <input id="channel-input" type="text" placeholder="或手动输入新渠道" style="min-width:140px;max-width:200px" />
         </div>
         <div class="field">
-          <button id="gen" class="primary">生成 10 个</button>
+          <label>数量</label>
+          <input id="gen-count" type="number" min="1" max="50" value="10" style="width:70px;text-align:center" />
+        </div>
+        <div class="field">
+          <button id="gen" class="primary">生成</button>
           <button id="copy" disabled>复制全部</button>
           <span class="hint" id="count"></span>
         </div>
@@ -408,8 +412,9 @@
 
         const tier = getTier() || 'basic'
         const channel = getChannel()
-        let api = tierApi[tier]
-        if (channel) api += '?channel=' + encodeURIComponent(channel)
+        const genCount = parseInt($('gen-count').value) || 10
+        let api = tierApi[tier] + '?count=' + genCount
+        if (channel) api += '&channel=' + encodeURIComponent(channel)
         const label = tierLabel[tier]
 
         $('gen').disabled = true; $('gen').textContent = '生成中…'

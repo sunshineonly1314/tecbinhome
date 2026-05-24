@@ -278,7 +278,7 @@ public class LicenseServiceClawdKeyTest {
         if (key == null) {
             System.out.println("\n❌ 激活码不存在");
             System.out.println("请先执行以下SQL生成激活码：");
-            System.out.println("mysql -h 119.28.129.215 -P 3306 -u root -p tecbinai < generate_clawd_key.sql");
+            System.out.println("mysql -h <db-host> -P 3306 -u <db-user> -p <db-name> < generate_clawd_key.sql");
             fail("激活码不存在");
             return;
         }

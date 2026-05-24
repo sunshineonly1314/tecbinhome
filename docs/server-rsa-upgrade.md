@@ -60,13 +60,11 @@ cat private_key.pem
 环境变量中存储的是 **Base64 编码的 PKCS#8 格式私钥**（不含 PEM 头尾）：
 
 ```
-# 原始 PEM 格式
------BEGIN PRIVATE KEY-----
-MIIEvgIBADANBgkqhkiG9w0BAQEFAASC...
------END PRIVATE KEY-----
+# 原始 PEM 格式仅保存到服务器安全位置，不提交到 Git
+<PEM private key content>
 
 # 环境变量中只保存中间的 Base64 部分（去掉换行）
-MIIEvgIBADANBgkqhkiG9w0BAQEFAASC...
+<base64 encoded PKCS#8 private key>
 ```
 
 ---

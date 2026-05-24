@@ -105,13 +105,16 @@ public class LicenseVerifyResponse {
     public static final int ERROR_UNBIND_COOLDOWN = 1009;  // 解绑冷却中
     public static final int ERROR_DEVICE_SWITCH_REQUIRED = 1010;  // 需要确认设备切换
     public static final int ERROR_DEVICE_SWITCH_COOLDOWN = 1011;  // 设备切换冷却中
+    public static final int ERROR_TRIAL_USED = 1012;  // 设备已使用过免费试用
     
     // ========== 内部类 ==========
     
     @Data
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class LicenseInfo {
-        private String tier;           // 产品等级: basic/test
+        /** 服务端生成的激活码（仅 trial 试用时返回，客户端保存用于后续 heartbeat） */
+        private String key;
+        private String tier;           // 产品等级: basic/test/trial
         private String tierName;       // 等级名称: 基础版
         private LocalDateTime expiresAt;
         private Integer daysRemaining;

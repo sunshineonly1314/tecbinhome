@@ -53,7 +53,7 @@ SHOW MASTER STATUS;
 CHANGE MASTER TO
   MASTER_HOST='华北服务器IP',
   MASTER_USER='repl',
-  MASTER_PASSWORD='password',
+  MASTER_PASSWORD='<replication-password>',
   MASTER_LOG_FILE='mysql-bin.000001',
   MASTER_LOG_POS=154;
 

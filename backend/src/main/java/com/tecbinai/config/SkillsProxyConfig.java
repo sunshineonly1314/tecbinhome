@@ -15,7 +15,7 @@ public class SkillsProxyConfig {
     /**
      * API 基础地址
      */
-    private String baseUrl = "http://106.15.198.253";
+    private String baseUrl = "http://127.0.0.1:8080";
 
     /**
      * 鉴权 Token

@@ -8,6 +8,14 @@ server_config.py
 # RSA 密钥（包含私钥，不能提交）
 docs/rsa-keys-generated.md
 **/private_key.pem
+**/*.key
+**/*.pem
+**/*.p12
+**/*.jks
+**/*.keystore
+*_nginx.zip
+*ssl*.zip
+*cert*.zip
 
 # 依赖目录
 node_modules/
@@ -61,12 +69,17 @@ test_screenshots/
 
 # 根目录临时/一次性脚本
 temp_*.py
+check_*.py
 check_key_*.py
 check_sync.py
 clean_all_*.py
 cleanup_old_*.py
 clear_keys.py
+create_*tables*.py
+create_missing_tables.py
+create_update_tables.py
 create_yaoge_*.py
+fix_*.py
 gen_clawd_*.py
 generate_clawd_*.sql
 generate_fan_*.sql
@@ -74,16 +87,23 @@ generate_real_*.sql
 generate_single_*.py
 generate_keys.py
 import_skills.py
+query_*.py
+query_remote.sh
 query_devices.py
 query_multi_*.py
+restart_proper.py
+run_fix_sql.py
 server_check.py
 simple_test.py
 test_api.py
+test_api_final.py
 test_automation.py
 test_design.py
 test_device_limit.py
 test_support_api*.py
+test_trial_*.py
 test_user_device_api.py
+verify_fix.py
 init_db.py
 
 # 部署脚本（含服务器凭据，绝不能提交）

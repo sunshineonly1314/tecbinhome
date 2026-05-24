@@ -68,7 +68,7 @@ public class RsaSignUtil {
             return pk;
         } catch (Exception e) {
             log.error("RSA {} 私钥加载失败: {}", label, e.getMessage());
-            throw new RuntimeException("RSA " + label + " 私钥配置错误", e);
+            return null;  // 不抛异常，签名功能降级为禁用
         }
     }
 

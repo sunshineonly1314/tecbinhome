@@ -8,6 +8,8 @@ import com.tecbinai.entity.VerificationKey;
 import com.tecbinai.mapper.KeyDeviceMapper;
 import com.tecbinai.mapper.VerificationKeyMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +23,7 @@ import java.util.UUID;
 /**
  * 验证秘钥服务
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VerificationKeyService {
@@ -629,5 +632,22 @@ public class VerificationKeyService {
                 .map(VerificationKey::getChannel)
                 .distinct()
                 .collect(java.util.stream.Collectors.toList());
+    }
+
+    /**
+     * 定时清理过期激活码：每小时执行一次
+     * 将 expires_at < NOW() 且 status 仍为 active 的 key 批量更新为 expired
+     */
+    @Scheduled(fixedDelay = 3600000)
+    public void autoExpireKeys() {
+        LambdaUpdateWrapper<VerificationKey> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(VerificationKey::getStatus, "active")
+                .isNotNull(VerificationKey::getExpiresAt)
+                .lt(VerificationKey::getExpiresAt, LocalDateTime.now())
+                .set(VerificationKey::getStatus, "expired");
+        int count = keyMapper.update(null, updateWrapper);
+        if (count > 0) {
+            log.info("定时清理：已将 {} 个过期激活码状态更新为 expired", count);
+        }
     }
 }

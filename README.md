@@ -54,7 +54,7 @@ tecbinai/
 - Spring Security + JWT
 
 ### 基础设施
-- **服务器**: 腾讯云香港 (119.28.129.215)
+- **服务器**: 请按自己的环境配置
 - **数据库**: MySQL 8.0 (Docker 容器)
 - **DNS/CDN**: Cloudflare
 
@@ -72,12 +72,11 @@ npm run dev
 
 ### 后端
 
-1. **数据库已部署在生产服务器**：
-   - 主机: `119.28.129.215`
-   - 端口: `3306`
-   - 数据库: `tecbinai`
-   - 用户: `root`
-   - 密码: `sunbingood@123`
+1. **配置数据库环境变量**：
+   - `DB_URL`
+   - `DB_USERNAME`
+   - `DB_PASSWORD`
+   - 使用自己的数据库凭据，不要把生产环境地址、账号或密码提交到 Git
 
 2. 配置 JWT 密钥环境变量：
 ```bash
@@ -98,14 +97,14 @@ API 地址 http://localhost:8080/api
 
 ### 数据库连接
 
-**JDBC 连接字符串 (生产环境):**
+**JDBC 连接字符串 (示例):**
 ```
-jdbc:mysql://119.28.129.215:3306/tecbinai?useUnicode=true&characterEncoding=utf8mb4&useSSL=false&serverTimezone=Asia/Shanghai
+jdbc:mysql://<db-host>:3306/<db-name>?useUnicode=true&characterEncoding=utf8mb4&useSSL=false&serverTimezone=Asia/Shanghai
 ```
 
 **测试连接:**
 ```bash
-mysql -h 119.28.129.215 -P 3306 -uroot -p'sunbingood@123' tecbinai
+mysql -h <db-host> -P 3306 -u<db-user> -p <db-name>
 ```
 
 ## 功能特性

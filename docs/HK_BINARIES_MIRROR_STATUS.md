@@ -2,7 +2,7 @@
 
 > **状态**: ✅ 已上线  
 > **上线日期**: 2026-02-06  
-> **服务器**: 119.28.129.215 (腾讯云香港)
+> **服务器**: <mirror-host>
 
 ---
 
@@ -10,7 +10,7 @@
 
 | 项目 | 值 |
 |------|-----|
-| 下载地址 | `http://119.28.129.215:8888` |
+| 下载地址 | `http://<mirror-host>:8888` |
 | 同步频率 | 每小时 (cron) |
 | 脚本目录 | `/opt/binaries-sync` |
 | 数据目录 | `/data/binaries` |
@@ -44,16 +44,16 @@
 
 ```
 # 版本查询
-http://119.28.129.215:8888/{tool}/version.txt
+http://<mirror-host>:8888/{tool}/version.txt
 
 # 元数据
-http://119.28.129.215:8888/{tool}/metadata.json
+http://<mirror-host>:8888/{tool}/metadata.json
 
 # 二进制下载
-http://119.28.129.215:8888/{tool}/{version}/{platform}
+http://<mirror-host>:8888/{tool}/{version}/{platform}
 
 # SHA256 校验
-http://119.28.129.215:8888/{tool}/{version}/{platform}.sha256
+http://<mirror-host>:8888/{tool}/{version}/{platform}.sha256
 ```
 
 ### 平台标识
@@ -82,8 +82,8 @@ Clawdbot 客户端已集成香港镜像服务：
 ```
 1. 尝试 brew install {tool}
 2. 如果失败，检测平台 (darwin-arm64/darwin-amd64/...)
-3. 请求 http://119.28.129.215:8888/{tool}/version.txt
-4. 下载 http://119.28.129.215:8888/{tool}/{version}/{platform}
+3. 请求 http://<mirror-host>:8888/{tool}/version.txt
+4. 下载 http://<mirror-host>:8888/{tool}/{version}/{platform}
 5. 验证 SHA256
 6. 安装到 ~/.clawdbot/tools/{tool}/
 ```
@@ -94,7 +94,7 @@ Clawdbot 客户端已集成香港镜像服务：
 
 ```bash
 # SSH 到服务器
-ssh root@119.28.129.215
+ssh <user>@<mirror-host>
 
 # 手动同步所有工具
 cd /opt/binaries-sync && python3 sync.py

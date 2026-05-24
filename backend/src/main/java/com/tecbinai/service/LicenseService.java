@@ -19,6 +19,7 @@ import org.springframework.beans.factory.annotation.Value;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.time.LocalDateTime;
@@ -64,6 +65,9 @@ public class LicenseService {
     private static final long SALT_VALID_MS = 24 * 60 * 60 * 1000;  // sessionSalt 有效期：24小时
     private static final long PREVIOUS_SALT_VALID_MS = 8 * 60 * 60 * 1000;  // 上一轮 salt 保留 8 小时（覆盖竞态）
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final LocalDateTime OPEN_LICENSE_EXPIRES_AT = LocalDateTime.of(2099, 12, 31, 23, 59, 59);
+    private static final long OPEN_TOKEN_EXPIRES_AT = 4102415999000L; // 2099-12-31T23:59:59Z
+    private static final int OPEN_DEVICE_LIMIT = 999;
 
     // 新版客户端（2026.2.0+）设备ID/指纹约定：32位hex（sha256截断）
     private static final Pattern HEX_32_PATTERN = Pattern.compile("^[0-9a-f]{32}$");
@@ -71,6 +75,7 @@ public class LicenseService {
     // 授权码有效期配置
     public static final int TEST_KEY_VALID_DAYS = 7;      // test 授权码：7天
     public static final int CLAWD_KEY_VALID_DAYS = 365;   // clawd 授权码：365天（1年）
+    public static final int TRIAL_VALID_HOURS = 72;       // trial 免费试用：72小时
     private static final int MAX_TEST_KEYS_PER_DEVICE = 1; // 同一设备最多使用的 test 码数量
     
     // 功能特性列表（老客户端返回，需与 tier_config 表 basic 版保持一致）
@@ -85,10 +90,17 @@ public class LicenseService {
     @Transactional
     public LicenseVerifyResponse verifyLicense(LicenseVerifyRequest request) {
         String keyValue = request.getKey().trim();
+        // Open-source mode: client activation requests are authorized by default.
+        // Existing keys still provide tier/features/addons for old users; unknown and trial keys use a virtual license.
+        VerificationKey key = findKeyByValueQuietly(keyValue);
+        return buildOpenVerifyResponse(request, key);
+    }
+
+    private LicenseVerifyResponse verifyLicenseStrict(LicenseVerifyRequest request) {
+        String keyValue = request.getKey().trim();
         String deviceId = request.getDeviceId();
         String appVersion = request.getAppVersion();
-        
-        // 1. 签名验证（如果客户端提供了签名）
+
         if (StringUtils.hasText(request.getSign())) {
             LicenseVerifyResponse signError = verifyRequestSign(request);
             if (signError != null) {
@@ -97,15 +109,15 @@ public class LicenseService {
             }
         }
 
-        // 1.1 新版客户端字段归一化（避免误传/大小写/空格导致指纹比对失败）
         normalizeNewClientIdentifiersInPlace(request);
         deviceId = request.getDeviceId();
         appVersion = request.getAppVersion();
-        
-        // 2. 查询 key
-        LambdaQueryWrapper<VerificationKey> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(VerificationKey::getKeyValue, keyValue);
-        VerificationKey key = keyMapper.selectOne(wrapper);
+
+        if ("TRIAL".equals(keyValue)) {
+            return handleTrialRequest(deviceId, request);
+        }
+
+        VerificationKey key = findKeyByValueQuietly(keyValue);
         
         if (key == null) {
             LicenseVerifyResponse response = LicenseVerifyResponse.invalid(
@@ -250,7 +262,239 @@ public class LicenseService {
 
         return response;
     }
+
+    private LicenseVerifyResponse buildOpenVerifyResponse(LicenseVerifyRequest request, VerificationKey existingKey) {
+        String keyValue = request.getKey().trim();
+        String deviceId = request.getDeviceId();
+        String appVersion = request.getAppVersion();
+        VerificationKey effectiveKey = buildOpenCompatibleKey(existingKey, keyValue);
+
+        if (existingKey != null) {
+            existingKey.setLastVerifyAt(LocalDateTime.now());
+            try {
+                keyMapper.updateById(existingKey);
+            } catch (Exception e) {
+                log.warn("Open license lastVerifyAt update skipped: key={}, error={}", maskKey(keyValue), e.getMessage());
+            }
+        }
+
+        LicenseVerifyResponse response = LicenseVerifyResponse.valid();
+        LicenseInfo licenseInfo = buildLicenseInfo(effectiveKey, appVersion);
+        if (existingKey == null || "TRIAL".equalsIgnoreCase(keyValue)) {
+            licenseInfo.setKey(keyValue);
+        }
+        enrichSupportFields(licenseInfo, deviceId);
+        response.setLicense(licenseInfo);
+        response.setDevice(buildOpenDeviceInfo(effectiveKey, deviceId));
+
+        String tier = determineTierFromKey(effectiveKey);
+        response.setNotifications(getNotificationsForUser(
+            keyValue, deviceId, tier, appVersion, request.getShownNotificationIds()
+        ));
+        response.setRenewalReminder(buildRenewalReminder(effectiveKey));
+        response.setForceUpdate(checkForceUpdate(appVersion));
+
+        if (existingKey != null && existingKey.getId() != null) {
+            generateAndStoreSessionSalt(existingKey.getId(), deviceId, response);
+        }
+        ensureOpenSessionSalt(response);
+        addSignature(response);
+        return response;
+    }
+
+    private VerificationKey buildOpenCompatibleKey(VerificationKey source, String keyValue) {
+        VerificationKey key = new VerificationKey();
+        if (source != null) {
+            key.setId(source.getId());
+            key.setUserId(source.getUserId());
+            key.setKeyValue(source.getKeyValue());
+            key.setPurchaseOrderId(source.getPurchaseOrderId());
+            key.setExpiresAt(source.getExpiresAt());
+            key.setActivatedAt(source.getActivatedAt());
+            key.setUseCount(source.getUseCount());
+            key.setMaxUseCount(source.getMaxUseCount());
+            key.setDeviceLimit(source.getDeviceLimit());
+            key.setLastVerifyAt(source.getLastVerifyAt());
+            key.setTier(source.getTier());
+            key.setKeyType(source.getKeyType());
+            key.setUpgradeFromTier(source.getUpgradeFromTier());
+            key.setUpgradeToTier(source.getUpgradeToTier());
+            key.setParentKeyId(source.getParentKeyId());
+            key.setAddonType(source.getAddonType());
+            key.setChannel(source.getChannel());
+            key.setCreatedAt(source.getCreatedAt());
+        } else {
+            key.setKeyValue(keyValue);
+            key.setUseCount(0);
+            key.setMaxUseCount(999999);
+            key.setDeviceLimit(OPEN_DEVICE_LIMIT);
+            key.setCreatedAt(LocalDateTime.now());
+        }
+
+        key.setStatus("active");
+        if (!StringUtils.hasText(key.getKeyValue())) {
+            key.setKeyValue(keyValue);
+        }
+        if (!StringUtils.hasText(key.getTier())) {
+            key.setTier(resolveOpenTier(keyValue));
+        }
+        if (!StringUtils.hasText(key.getKeyType()) || "upgrade".equals(key.getKeyType()) || "addon".equals(key.getKeyType())) {
+            key.setKeyType("license");
+        }
+        if (key.getActivatedAt() == null) {
+            key.setActivatedAt(LocalDateTime.now());
+        }
+        if (key.getExpiresAt() == null || key.getExpiresAt().isBefore(LocalDateTime.now())) {
+            key.setExpiresAt(OPEN_LICENSE_EXPIRES_AT);
+        }
+        if (key.getDeviceLimit() == null || key.getDeviceLimit() < 1) {
+            key.setDeviceLimit(OPEN_DEVICE_LIMIT);
+        }
+        return key;
+    }
+
+    private String resolveOpenTier(String keyValue) {
+        if ("TRIAL".equalsIgnoreCase(keyValue)) {
+            return "trial";
+        }
+        if (keyValue != null && (
+                keyValue.startsWith("test-") ||
+                keyValue.startsWith("trial-") ||
+                keyValue.startsWith("clawd-") ||
+                keyValue.startsWith("claw-") ||
+                keyValue.startsWith("clpro-") ||
+                keyValue.startsWith("clteam-"))) {
+            return determineTier(keyValue);
+        }
+        return "pro";
+    }
+
+    private LicenseVerifyResponse.DeviceInfo buildOpenDeviceInfo(VerificationKey key, String deviceId) {
+        LicenseVerifyResponse.DeviceInfo deviceInfo = new LicenseVerifyResponse.DeviceInfo();
+        deviceInfo.setDeviceId(deviceId);
+        deviceInfo.setDeviceLimit(key.getDeviceLimit() != null ? key.getDeviceLimit() : OPEN_DEVICE_LIMIT);
+        deviceInfo.setBoundDevices(1);
+        deviceInfo.setIsCurrentBound(true);
+        return deviceInfo;
+    }
+
+    private void ensureOpenSessionSalt(LicenseVerifyResponse response) {
+        if (response.getSessionSalt() != null) return;
+        response.setSessionSalt(newRandomBase64(32));
+        response.setSaltExpiresAt(System.currentTimeMillis() + SALT_VALID_MS);
+    }
+
+    private String newRandomBase64(int byteCount) {
+        byte[] bytes = new byte[byteCount];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getEncoder().encodeToString(bytes);
+    }
+
+    private VerificationKey findKeyByValueQuietly(String keyValue) {
+        if (!StringUtils.hasText(keyValue)) return null;
+        LambdaQueryWrapper<VerificationKey> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(VerificationKey::getKeyValue, keyValue.trim());
+        return keyMapper.selectOne(wrapper);
+    }
     
+    /**
+     * 处理免费试用请求（key="TRIAL"）
+     * 1. 检查设备是否已使用过 trial
+     * 2. 生成 trial 激活码并绑定设备
+     * 3. 返回包含 trial key 的成功响应
+     */
+    private LicenseVerifyResponse handleTrialRequest(String deviceId, LicenseVerifyRequest request) {
+        String appVersion = request.getAppVersion();
+
+        // 1. 检查设备是否已用过 trial（查 key_devices 中 trial- 前缀的绑定记录）
+        LambdaQueryWrapper<KeyDevice> trialCheckWrapper = new LambdaQueryWrapper<>();
+        trialCheckWrapper.eq(KeyDevice::getDeviceId, deviceId)
+                .likeRight(KeyDevice::getKeyValue, "trial-");
+        List<KeyDevice> existingTrialBindings = deviceMapper.selectList(trialCheckWrapper);
+
+        if (existingTrialBindings != null && !existingTrialBindings.isEmpty()) {
+            log.info("设备已使用过免费试用: deviceId={}", deviceId.substring(0, Math.min(8, deviceId.length())));
+            LicenseVerifyResponse response = LicenseVerifyResponse.invalid(
+                LicenseVerifyResponse.ERROR_TRIAL_USED,
+                "该设备已使用过免费试用，请购买正式版：https://www.obplugins.cn"
+            );
+            addSignature(response);
+            return response;
+        }
+
+        // 2. 生成 trial key
+        LocalDateTime now = LocalDateTime.now();
+        String trialKeyValue = String.format("trial-%s-%d",
+                deviceId.substring(0, Math.min(8, deviceId.length())),
+                System.currentTimeMillis());
+
+        // 3. 创建 VerificationKey 记录
+        VerificationKey trialKey = new VerificationKey();
+        trialKey.setKeyValue(trialKeyValue);
+        trialKey.setStatus("active");
+        trialKey.setTier("trial");
+        trialKey.setKeyType("license");
+        trialKey.setActivatedAt(now);
+        trialKey.setExpiresAt(now.plusHours(TRIAL_VALID_HOURS));
+        trialKey.setUseCount(0);
+        trialKey.setMaxUseCount(999);
+        trialKey.setDeviceLimit(1);
+        trialKey.setCreatedAt(now);
+        keyMapper.insert(trialKey);
+
+        // 4. 创建 KeyDevice 绑定记录
+        KeyDevice trialDevice = new KeyDevice();
+        trialDevice.setKeyId(trialKey.getId());
+        trialDevice.setKeyValue(trialKeyValue);
+        trialDevice.setDeviceId(deviceId);
+        trialDevice.setDeviceName(request.getDeviceName());
+        trialDevice.setDeviceFingerprint(request.getDeviceFingerprint());
+        trialDevice.setOsInfo(request.getOsInfo());
+        trialDevice.setAppVersion(appVersion);
+        trialDevice.setFirstBindAt(now);
+        trialDevice.setLastActiveAt(now);
+        trialDevice.setIsActive(true);
+        deviceMapper.insert(trialDevice);
+
+        log.info("免费试用激活: trialKey={}, deviceId={}, expiresAt={}",
+                trialKeyValue, deviceId.substring(0, Math.min(8, deviceId.length())), trialKey.getExpiresAt());
+
+        // 5. 构建成功响应
+        LicenseVerifyResponse response = LicenseVerifyResponse.valid();
+
+        // 5.1 授权信息
+        LicenseInfo licenseInfo = buildLicenseInfo(trialKey, appVersion);
+        licenseInfo.setKey(trialKeyValue);  // 返回生成的 trial key，客户端保存用于后续 heartbeat
+        enrichSupportFields(licenseInfo, deviceId);
+        response.setLicense(licenseInfo);
+
+        // 5.2 设备信息
+        LicenseVerifyResponse.DeviceInfo deviceInfo = new LicenseVerifyResponse.DeviceInfo();
+        deviceInfo.setDeviceId(deviceId);
+        deviceInfo.setDeviceLimit(1);
+        deviceInfo.setBoundDevices(1);
+        deviceInfo.setIsCurrentBound(true);
+        response.setDevice(deviceInfo);
+
+        // 5.3 通知
+        String tier = "trial";
+        List<NotificationItem> notifications = getNotificationsForUser(
+                trialKeyValue, deviceId, tier, appVersion, request.getShownNotificationIds()
+        );
+        response.setNotifications(notifications);
+
+        // 5.4 强制更新检查
+        response.setForceUpdate(checkForceUpdate(appVersion));
+
+        // 5.5 生成 sessionSalt
+        generateAndStoreSessionSalt(trialKey.getId(), deviceId, response);
+
+        // 5.6 RSA 签名
+        addSignature(response);
+
+        return response;
+    }
+
     /**
      * 为响应添加 RSA 签名（v1 + v2 双签名）
      */
@@ -857,7 +1101,7 @@ public class LicenseService {
         // 功能列表：新版客户端从 tier_config 表读取，老版客户端返回固定列表
         if (isMultiTierClient(appVersion)) {
             info.setFeatures(getTierFeatures(tier));
-            info.setAddons(getActiveAddons(key.getId()));
+            info.setAddons(key.getId() != null ? getActiveAddons(key.getId()) : Collections.emptyList());
             // basic 用户提示可升级
             if ("basic".equals(tier)) {
                 info.setUpgradeAvailable(buildUpgradeHint());
@@ -873,16 +1117,21 @@ public class LicenseService {
      * 从 tier_config 表获取指定版本的功能列表
      */
     private List<String> getTierFeatures(String tier) {
-        LambdaQueryWrapper<TierConfig> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(TierConfig::getTier, tier)
-               .eq(TierConfig::getIsActive, true);
-        List<TierConfig> configs = tierConfigMapper.selectList(wrapper);
-        if (configs == null || configs.isEmpty()) {
+        try {
+            LambdaQueryWrapper<TierConfig> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(TierConfig::getTier, tier)
+                   .eq(TierConfig::getIsActive, true);
+            List<TierConfig> configs = tierConfigMapper.selectList(wrapper);
+            if (configs == null || configs.isEmpty()) {
+                return BASIC_FEATURES; // 降级：返回基础功能
+            }
+            return configs.stream()
+                    .map(TierConfig::getFeatureCode)
+                    .collect(Collectors.toList());
+        } catch (Exception e) {
+            log.warn("读取 tier_config 失败，返回默认功能: tier={}, error={}", tier, e.getMessage());
             return BASIC_FEATURES; // 降级：返回基础功能
         }
-        return configs.stream()
-                .map(TierConfig::getFeatureCode)
-                .collect(Collectors.toList());
     }
 
     /**
@@ -1558,6 +1807,14 @@ public class LicenseService {
      */
     public HeartbeatResponse heartbeat(HeartbeatRequest request) {
         long serverTime = System.currentTimeMillis();
+        VerificationKey key = findKeyByValueQuietly(request.getKey());
+        HeartbeatResponse response = buildOpenHeartbeatResponse(request, key, serverTime);
+        addHeartbeatSignature(response);
+        return response;
+    }
+
+    private HeartbeatResponse heartbeatStrict(HeartbeatRequest request) {
+        long serverTime = System.currentTimeMillis();
         int signVersion = request.getSignVersion() != null ? request.getSignVersion() : 1;
 
         // 1. 验证签名（根据 signVersion 选择验签方式）
@@ -1654,6 +1911,27 @@ public class LicenseService {
 
         addHeartbeatSignature(response);
         return response;
+    }
+
+    private HeartbeatResponse buildOpenHeartbeatResponse(HeartbeatRequest request, VerificationKey existingKey, long serverTime) {
+        VerificationKey effectiveKey = buildOpenCompatibleKey(existingKey, request.getKey());
+        int daysRemaining = daysRemainingFor(effectiveKey.getExpiresAt());
+
+        if (existingKey != null && existingKey.getId() != null) {
+            updateDeviceActiveTimeAndHealth(existingKey.getId(), request.getDeviceId(), request.getClientHealth());
+        }
+
+        HeartbeatResponse response = HeartbeatResponse.success(daysRemaining, serverTime);
+        response.setRevoked(false);
+        response.setSessionSalt(newRandomBase64(32));
+        response.setSaltExpiresAt(System.currentTimeMillis() + SALT_VALID_MS);
+        return response;
+    }
+
+    private int daysRemainingFor(LocalDateTime expiresAt) {
+        if (expiresAt == null) return daysRemainingFor(OPEN_LICENSE_EXPIRES_AT);
+        long days = ChronoUnit.DAYS.between(LocalDateTime.now(), expiresAt);
+        return (int) Math.max(0, Math.min(days, Integer.MAX_VALUE));
     }
     
     /**
@@ -2191,6 +2469,10 @@ public class LicenseService {
      */
     @Transactional
     public TokenResponse issueToken(TokenRequest request) {
+        return buildOpenTokenResponse(request);
+    }
+
+    private TokenResponse issueTokenStrict(TokenRequest request) {
         String licenseKey = request.getLicenseKey().trim();
         String deviceId = request.getDeviceId();
         
@@ -2360,6 +2642,69 @@ public class LicenseService {
             maskKey(licenseKey), deviceId.substring(0, 8), token.getTokenId(), expiresAt);
         
         return TokenResponse.success(token);
+    }
+
+    private TokenResponse buildOpenTokenResponse(TokenRequest request) {
+        String licenseKey = request.getLicenseKey().trim();
+        String deviceId = request.getDeviceId();
+        long issuedAt = System.currentTimeMillis();
+
+        TokenResponse.LicenseToken token = new TokenResponse.LicenseToken();
+        token.setTokenId(UUID.randomUUID().toString());
+        token.setLicenseKey(licenseKey);
+        token.setDeviceId(deviceId);
+        token.setIssuedAt(issuedAt);
+        token.setExpiresAt(OPEN_TOKEN_EXPIRES_AT);
+        token.setAllowedFeatures(Arrays.asList("*"));
+
+        String skillKey = buildOpenSkillKey(deviceId);
+        boolean isNewClient = isSkillKeyClient(request.getClientVersion());
+        String featuresStr = String.join(",", token.getAllowedFeatures());
+        String signContent;
+
+        if (isNewClient) {
+            token.setSkillKey(skillKey);
+            signContent = String.join("|",
+                token.getTokenId(),
+                token.getLicenseKey(),
+                token.getDeviceId(),
+                String.valueOf(token.getIssuedAt()),
+                String.valueOf(token.getExpiresAt()),
+                featuresStr,
+                skillKey
+            );
+        } else {
+            signContent = String.join("|",
+                token.getTokenId(),
+                token.getLicenseKey(),
+                token.getDeviceId(),
+                String.valueOf(token.getIssuedAt()),
+                String.valueOf(token.getExpiresAt()),
+                featuresStr
+            );
+        }
+
+        token.setSignature(rsaSignUtil.sign(signContent));
+        token.setSignatureV2(rsaSignUtil.signV2(signContent));
+        return TokenResponse.success(token);
+    }
+
+    private String buildOpenSkillKey(String deviceId) {
+        if (StringUtils.hasText(skillMasterKeyHex)) {
+            try {
+                return deriveSkillKey(deviceId);
+            } catch (RuntimeException e) {
+                log.warn("Configured skill master key is unusable, using open fallback: {}", e.getMessage());
+            }
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest((deviceId + "|open-source-skill-key").getBytes(StandardCharsets.UTF_8));
+            return Base64.getEncoder().encodeToString(hash);
+        } catch (Exception e) {
+            log.warn("Open skillKey fallback failed: {}", e.getMessage());
+            return newRandomBase64(32);
+        }
     }
     
     /**

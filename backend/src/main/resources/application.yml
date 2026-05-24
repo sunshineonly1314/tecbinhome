@@ -10,8 +10,8 @@ spring:
   # 数据源配置 - 253 上海服务器 MySQL 8.0 (端口 3310)
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: ${DB_URL:jdbc:mysql://106.15.198.253:3310/tecbinai?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&autoReconnect=true&connectTimeout=60000&socketTimeout=60000}
-    username: ${DB_USERNAME:root}
+    url: ${DB_URL:jdbc:mysql://localhost:3306/tecbinai?useUnicode=true&characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&autoReconnect=true&connectTimeout=60000&socketTimeout=60000}
+    username: ${DB_USERNAME:tecbinai}
     password: ${DB_PASSWORD:}
     # HikariCP 连接池配置
     hikari:
@@ -43,7 +43,7 @@ spring:
 
 # ClawdSkillsProxy 配置（替代原 Gitee 直连）
 skills-proxy:
-  base-url: http://106.15.198.253
+  base-url: ${SKILLS_PROXY_BASE_URL:http://127.0.0.1:8080}
   token: ${SKILLS_PROXY_TOKEN:}
   # 同步间隔（秒），默认 1 小时
   sync-interval: 3600

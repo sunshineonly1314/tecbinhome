@@ -191,16 +191,20 @@ public class AdminController {
     public Result<?> webGenerateClawdKeys(
             @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
             @RequestParam(required = false) String adminSecret,
-            @RequestParam(required = false) String channel) {
+            @RequestParam(required = false) String channel,
+            @RequestParam(defaultValue = "10") int count) {
         // 优先使用 header（更安全，不会出现在 URL / access log / referer 中）
         String secret = headerSecret != null ? headerSecret : adminSecret;
         if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
             log.warn("Invalid adminSecret attempt for clawd-keygen");
             return Result.fail("adminSecret 错误");
         }
+        if (count < 1 || count > KEYGEN_BATCH_SIZE * 5) {
+            return Result.fail("生成数量须在 1~" + (KEYGEN_BATCH_SIZE * 5) + " 之间");
+        }
 
         try {
-            List<VerificationKey> keys = keyService.webGenerateClawdKeys(KEYGEN_BATCH_SIZE, KEYGEN_DAILY_LIMIT, channel);
+            List<VerificationKey> keys = keyService.webGenerateClawdKeys(count, KEYGEN_DAILY_LIMIT, channel);
 
             List<String> keyValues = keys.stream()
                     .map(VerificationKey::getKeyValue)
@@ -276,15 +280,19 @@ public class AdminController {
     public Result<?> webGenerateProKeys(
             @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
             @RequestParam(required = false) String adminSecret,
-            @RequestParam(required = false) String channel) {
+            @RequestParam(required = false) String channel,
+            @RequestParam(defaultValue = "10") int count) {
         String secret = headerSecret != null ? headerSecret : adminSecret;
         if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
             log.warn("Invalid adminSecret attempt for pro-keygen");
             return Result.fail("adminSecret 错误");
         }
+        if (count < 1 || count > PROGEN_BATCH_SIZE * 5) {
+            return Result.fail("生成数量须在 1~" + (PROGEN_BATCH_SIZE * 5) + " 之间");
+        }
 
         try {
-            List<VerificationKey> keys = keyService.webGenerateProKeys(PROGEN_BATCH_SIZE, PROGEN_DAILY_LIMIT, channel);
+            List<VerificationKey> keys = keyService.webGenerateProKeys(count, PROGEN_DAILY_LIMIT, channel);
 
             List<String> keyValues = keys.stream()
                     .map(VerificationKey::getKeyValue)
@@ -312,15 +320,19 @@ public class AdminController {
     public Result<?> webGenerateTeamKeys(
             @RequestHeader(value = "X-Admin-Secret", required = false) String headerSecret,
             @RequestParam(required = false) String adminSecret,
-            @RequestParam(required = false) String channel) {
+            @RequestParam(required = false) String channel,
+            @RequestParam(defaultValue = "10") int count) {
         String secret = headerSecret != null ? headerSecret : adminSecret;
         if (!SecurityUtil.constantTimeEquals(this.adminSecret, secret)) {
             log.warn("Invalid adminSecret attempt for team-keygen");
             return Result.fail("adminSecret 错误");
         }
+        if (count < 1 || count > TEAMGEN_BATCH_SIZE * 5) {
+            return Result.fail("生成数量须在 1~" + (TEAMGEN_BATCH_SIZE * 5) + " 之间");
+        }
 
         try {
-            List<VerificationKey> keys = keyService.webGenerateTeamKeys(TEAMGEN_BATCH_SIZE, TEAMGEN_DAILY_LIMIT, channel);
+            List<VerificationKey> keys = keyService.webGenerateTeamKeys(count, TEAMGEN_DAILY_LIMIT, channel);
 
             List<String> keyValues = keys.stream()
                     .map(VerificationKey::getKeyValue)

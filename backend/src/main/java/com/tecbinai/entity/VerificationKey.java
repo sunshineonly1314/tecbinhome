@@ -94,7 +94,12 @@ public class VerificationKey {
      * 扩展包类型: skills_premium/skills_s1/skills_s2
      */
     private String addonType;
-    
+
+    /**
+     * 销售/分发渠道
+     */
+    private String channel;
+
     /**
      * 撤销原因/自定义消息
      */

@@ -92,6 +92,7 @@ public class LicenseRateLimitService {
      * 校验 licenseKey 格式（无需查库，直接拒绝非法格式）
      */
     public boolean isValidKeyFormat(String key) {
+        if ("TRIAL".equals(key)) return true;  // 免费试用特殊标记
         return key != null && LICENSE_KEY_PATTERN.matcher(key).matches();
     }
 
